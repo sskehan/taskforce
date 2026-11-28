@@ -1,16 +1,53 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only Shaun and Lyndsey can read or change anything.
-    // Replace the two emails below with the ones you signed up with.
-    function family() {
+
+    // Shaun and Lyndsey: full access to everything.
+    function adult() {
       return request.auth != null && request.auth.token.email in [
         'shaun_skehan@hotmail.com',
         'lyndsey_gpn@yahoo.com'
       ];
     }
+
+    // Emma and Alex: only their own packing lists (v1.14).
+    function kid(key) {
+      return request.auth != null && (
+        (key == 'emma' && request.auth.token.email == 'emmajskehan@gmail.com') ||
+        (key == 'alex' && request.auth.token.email == 'alexskehan1@gmail.com'));
+    }
+    function anyKid() { return kid('emma') || kid('alex'); }
+
+    // Everything else: adults only.
     match /{document=**} {
-      allow read, write: if family();
+      allow read, write: if adult();
+    }
+
+    // A trip's packing list. Kids can read and tick their own list, but can't
+    // move it to someone else or another trip, create new ones or delete them.
+    match /packs/{id} {
+      allow read: if adult() || kid(resource.data.listKey);
+      allow update: if adult() || (kid(resource.data.listKey)
+        && request.resource.data.listKey == resource.data.listKey
+        && request.resource.data.tripId == resource.data.tripId);
+      allow create, delete: if adult();
+    }
+
+    // Saved lists ("Save as my list"). Kids can update or create only their own.
+    match /packlists/{id} {
+      allow read: if adult() || kid(resource.data.listKey);
+      allow create: if adult() || kid(request.resource.data.listKey);
+      allow update: if adult() || (kid(resource.data.listKey)
+        && request.resource.data.listKey == resource.data.listKey);
+      allow delete: if adult();
+    }
+
+    // Kids can read a shared Holiday (trip name, dates, ideas) but nothing else
+    // on the calendar, and never a "Just me" event. They can't change events.
+    match /events/{id} {
+      allow read: if adult() || (anyKid()
+        && resource.data.type == 'Holiday'
+        && resource.data.get('visibility', 'shared') != 'private');
     }
   }
 }

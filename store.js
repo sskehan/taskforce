@@ -1,5 +1,9 @@
 // Data layer. Uses Firebase when configured, otherwise a demo store on this phone.
 import { firebaseConfig, vapidKey, people } from './firebase-config.js';
+// Kids who can sign in to see and tick their own packing lists only (v1.14).
+export const KIDS = [
+  { key: 'emma', name: 'Emma', email: 'emmajskehan@gmail.com' },
+  { key: 'alex', name: 'Alex', email: 'alexskehan1@gmail.com' }];
 import { STARTER, DEFAULT_CATEGORIES } from './seed.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -42,10 +46,14 @@ class DemoStore {
   async start(onAuth) {
     this.onAuth = onAuth;
     const key = this.db.me || 'shaun';
-    this.me = this.people.find(p => p.key === key);
+    this.me = this.who(key);
     onAuth(this.me);
   }
-  switchUser(key) { this.db.me = key; this.persist(); this.me = this.people.find(p => p.key === key); this.onAuth(this.me); }
+  who(key) { const k = KIDS.find(x => x.key === key); return k ? { key: k.key, name: k.name, email: k.email, kid: true } : this.people.find(p => p.key === key); }
+  switchUser(key) { this.db.me = key; this.persist(); this.me = this.who(key); this.onAuth(this.me); }
+  onWhere(col, field, value, cb) { return this.sub(col, list => cb(list.filter(x => x[field] === value))); }
+  onOne(col, id, cb) { return this.sub(col, list => cb(list.find(x => x.id === id) || null)); }
+  sub(col, f) { const a = (this.subs[col] = this.subs[col] || []); a.push(f); setTimeout(() => this.emit()); return () => { const i = a.indexOf(f); if (i >= 0) a.splice(i, 1); }; }
   onJobs(cb) { this.subs.jobs.push(cb); setTimeout(() => this.emit()); }
   onHistory(cb) { this.subs.history.push(cb); setTimeout(() => this.emit()); }
   onSettings(cb) { this.subs.settings.push(cb); setTimeout(() => this.emit()); }
@@ -62,7 +70,7 @@ class DemoStore {
   }
   async addHistory(e) { const id = uid(); this.db.history[id] = { ...clean(e), id }; this.persist(); this.emit(); return id; }
   async deleteHistory(id) { delete this.db.history[id]; this.persist(); this.emit(); }
-  onCol(col, cb) { (this.subs[col] = this.subs[col] || []).push(cb); setTimeout(() => this.emit()); }
+  onCol(col, cb) { return this.sub(col, cb); }
   async saveDoc(col, id, data) { this.ensure(); id = id || uid(); this.db[col][id] = { ...(this.db[col][id] || {}), ...clean(data), id }; this.persist(); this.emit(); return id; }
   async replaceDoc(col, id, data) { this.ensure(); this.db[col][id] = { ...clean(data), id }; this.persist(); this.emit(); }
   async deleteDoc(col, id) { this.ensure(); delete this.db[col][id]; this.persist(); this.emit(); }
@@ -102,6 +110,8 @@ class FireStore {
     auth.onAuthStateChanged(this.auth, user => {
       if (!user) { this.me = null; onAuth(null); return; }
       const p = people.find(x => x.email.toLowerCase() === String(user.email).toLowerCase());
+      const kid = KIDS.find(x => x.email.toLowerCase() === String(user.email).toLowerCase());
+      if (kid) { this.me = { key: kid.key, name: kid.name, email: user.email, kid: true }; onAuth(this.me); return; }
       this.me = p ? { key: p.key, name: p.name, email: user.email } : { key: 'unknown', name: user.email, email: user.email };
       onAuth(this.me);
     });
@@ -137,6 +147,14 @@ class FireStore {
     await deleteDoc(doc(this.db, 'jobs', id));
     const hs = await getDocs(query(collection(this.db, 'history'), where('jobId', '==', id)));
     await Promise.all(hs.docs.map(h => deleteDoc(h.ref)));
+  }
+  onWhere(col, field, value, cb) {
+    const { collection, onSnapshot, query, where } = this.fs;
+    return onSnapshot(query(collection(this.db, col), where(field, '==', value)), snap => cb(snap.docs.map(d => ({ ...d.data(), id: d.id }))), e => console.error(e));
+  }
+  onOne(col, id, cb) {
+    const { doc, onSnapshot } = this.fs;
+    return onSnapshot(doc(this.db, col, id), d => cb(d.exists() ? { ...d.data(), id } : null), e => { console.warn(e); cb(null); });
   }
   onCol(col, cb) {
     const { collection, onSnapshot } = this.fs;
