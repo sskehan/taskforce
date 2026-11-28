@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.15';
-import { createStore, DEMO } from './store.js?v=1.15';
-import * as DBX from './dropbox.js?v=1.15';
+import * as L from './logic.js?v=1.16';
+import { createStore, DEMO } from './store.js?v=1.16';
+import * as DBX from './dropbox.js?v=1.16';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.15';
+export const VERSION = '1.16';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -1041,12 +1041,12 @@ function sheetHtml() {
   if (sh.type === 'packadd') {
     const e = findEv(sh.id); if (!e) return ''; const have = new Set(tripPacks(e.id).map(x => x.listKey));
     return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Add packing lists" data-stop>
-    <div class="grab"></div><div><h2>Who's going?</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(e.title)} · each person gets a fresh copy of their saved list</div></div>
+    <div class="grab"></div><div><h2>Who's going?</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(e.title)} · tick each list to add. Everyone gets a fresh copy of their saved list.</div></div>
     <div class="seg"><button class="${sh.kind !== 'camping' ? 'on' : ''}" data-act="packkind" data-v="travel">Travel</button><button class="${sh.kind === 'camping' ? 'on' : ''}" data-act="packkind" data-v="camping">⛺ Camping</button></div>
     ${sh.kind === 'camping' ? `<div class="seg"><button class="${sh.power !== 'off' ? 'on' : ''}" data-act="packpower" data-v="on">On-grid (powered site)</button><button class="${sh.power === 'off' ? 'on' : ''}" data-act="packpower" data-v="off">Off-grid</button></div>
     <div class="box"><button class="row" ${have.has('camp') ? 'disabled style="opacity:.5"' : 'data-act="packpick" data-v="camp"'}><span class="cb ${sh.pick.includes('camp') || have.has('camp') ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">⛺ Camping gear</div><div class="rs">${have.has('camp') ? 'Already on this trip' : `${(listFor('camp', 'camping')?.items || CAMP_STARTER.camp).filter(i => powerOk(i, sh.power || 'on')).length} items for ${sh.power === 'off' ? 'off-grid' : 'on-grid'} · packed by ${esc(packerName(listFor('camp', 'camping')?.packer || 'shaun'))}`}</div></div></button></div>` : ''}
     <div class="box">${PACK_WHO.map(w => { const l = listFor(w.key), on = sh.pick.includes(w.key), done = have.has(w.key); return `<button class="row" ${done ? 'disabled style="opacity:.5"' : `data-act="packpick" data-v="${w.key}"`}><span class="cb ${on || done ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">${esc(l?.name || w.name)}</div><div class="rs">${done ? 'Already on this trip' : `${(l?.items || STARTER_PACKS[w.key]).length} items · packed by ${esc(packerName(l?.packer || w.packer))}`}</div></div></button>`; }).join('')}</div>
-    <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dopackadd" ${sh.pick.length ? '' : 'disabled'}>Add ${sh.pick.length || ''} list${sh.pick.length === 1 ? '' : 's'}</button></div></div></div>`;
+    <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dopackadd" ${sh.pick.length ? '' : 'disabled'}>${sh.pick.length ? `Add ${sh.pick.length} list${sh.pick.length === 1 ? '' : 's'}` : 'Tick who to add'}</button></div></div></div>`;
   }
   if (sh.type === 'idea') {
     const e = hostObj(sh.h, sh.id); if (!e) return '';
@@ -1136,7 +1136,9 @@ function render() {
     return;
   }
   const y = S.keepScroll ? window.scrollY : 0;
+  const kept = keepTyping();
   $app.innerHTML = html + sheetHtml();
+  restoreTyping(kept);
   if (S.keepScroll) window.scrollTo(0, y); S.keepScroll = false;
   afterRender(v, parts, params);
 }
@@ -1175,7 +1177,43 @@ function afterRender(v, parts, params) {
     if (j && act === 'extend') { S.sheet = { type: 'extend', id: j.id, amt: { n: 2, unit: 'weeks' } }; rerender(); }
   }
 }
-const rerender = () => { S.keepScroll = true; render(); };
+// Redraws wait until the current tap/typing event has finished (so the cursor has landed in
+// the box being tapped), and several saves in a row only redraw once.
+let rrTimer = null;
+const rerender = () => { S.keepScroll = true; if (rrTimer) return; rrTimer = setTimeout(() => { rrTimer = null; S.keepScroll = true; render(); }, 0); };
+
+// v1.16: a save or sync redraws the screen. Keep whatever the person is part-way through
+// typing (only fields they've changed), plus which box has the cursor, so nothing is lost.
+const fieldKey = el => {
+  if (el.type === 'hidden' || el.type === 'file') return null;
+  const f = el.closest('form');
+  if (f?.dataset.form) return `f|${f.dataset.form}|${f.dataset.id || ''}|${f.dataset.k || ''}|${f.dataset.h || ''}|${el.name || el.id}`;
+  if (el.id) return 'id|' + el.id;
+  if (el.dataset.change) return `c|${el.dataset.change}|${el.dataset.id || ''}|${el.dataset.k || ''}`;
+  return null;
+};
+const isDirty = el => el.type === 'checkbox' || el.type === 'radio' ? el.checked !== el.defaultChecked
+  : el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected) : el.value !== el.defaultValue;
+function keepTyping() {
+  const out = { hash: location.hash, list: [] }, act = document.activeElement;
+  for (const el of $app.querySelectorAll('input, textarea, select')) {
+    const k = fieldKey(el); if (!k) continue;
+    const focus = el === act;
+    if (!focus && !isDirty(el)) continue;
+    out.list.push({ k, v: el.value, c: el.checked, focus, a: focus && 'selectionStart' in el ? safeSel(el) : null });
+  }
+  return out;
+}
+const safeSel = el => { try { return [el.selectionStart, el.selectionEnd]; } catch { return null; } };
+function restoreTyping(kept) {
+  if (!kept.list.length || kept.hash !== location.hash) return;
+  const map = new Map(); for (const el of $app.querySelectorAll('input, textarea, select')) { const k = fieldKey(el); if (k && !map.has(k)) map.set(k, el); }
+  for (const x of kept.list) {
+    const el = map.get(x.k); if (!el) continue;
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = x.c; else if (el.value !== x.v) el.value = x.v;
+    if (x.focus) { el.focus({ preventScroll: true }); if (x.a) try { el.setSelectionRange(x.a[0], x.a[1]); } catch { } }
+  }
+}
 
 // ---------- actions ----------
 let toastTimer;
@@ -1347,7 +1385,7 @@ document.addEventListener('click', async ev => {
     case 'gdelete': if (confirm('Delete this goal and its ideas?')) { await store.deleteDoc('goals', id); location.replace('#/trips'); S.tfilter = 'goals'; toast('Goal deleted', ''); } break;
     case 'packsetup': { if (S.packlists.length) break; for (const w of PACK_WHO) await store.saveDoc('packlists', null, { listKey: w.key, kind: 'travel', name: w.name, packer: w.packer, items: STARTER_PACKS[w.key] }); toast('Packing lists ready', 'Edit them any time'); break; }
     case 'packadd': { const e = findEv(id); if (!e) break; if (!S.packlists.length) { for (const w of PACK_WHO) await store.saveDoc('packlists', null, { listKey: w.key, kind: 'travel', name: w.name, packer: w.packer, items: STARTER_PACKS[w.key] }); }
-      const have = new Set(tripPacks(id).map(x => x.listKey)); S.sheet = { type: 'packadd', id, kind: 'travel', power: 'on', pick: PACK_WHO.filter(w => !have.has(w.key)).map(w => w.key).filter(k => have.size || k === 'sl' || k === 'brooke') }; rerender(); break; }
+      const have = new Set(tripPacks(id).map(x => x.listKey)); S.sheet = { type: 'packadd', id, kind: 'travel', power: 'on', pick: [] }; rerender(); break; }
     case 'packkind': S.sheet.kind = el.dataset.v; if (el.dataset.v === 'camping') { await ensureCampLists(); if (!tripPacks(S.sheet.id).some(x => x.listKey === 'camp') && !S.sheet.pick.includes('camp')) S.sheet.pick.push('camp'); } else S.sheet.pick = S.sheet.pick.filter(k => k !== 'camp'); rerender(); break;
     case 'packpower': S.sheet.power = el.dataset.v; rerender(); break;
     case 'campsetup': await ensureCampLists(); toast('Camping lists ready', 'From your old camp list'); break;
@@ -1488,6 +1526,12 @@ document.addEventListener('change', async ev => {
 document.addEventListener('submit', async ev => {
   const f = ev.target; ev.preventDefault();
   const fd = new FormData(f);
+  if (f.classList.contains('addstep')) {
+    // Keep the chosen group/type for the next item; clear the text boxes.
+    if (!String(fd.get('text') ?? fd.get('name') ?? fd.get('code') ?? fd.get('key') ?? 'x').trim()) { f.querySelector('input')?.focus(); toast('Type something first', ''); return; }
+    for (const el of f.querySelectorAll('input:not([type=date])')) { if (f.dataset.form === 'dbx') break; el.value = ''; el.defaultValue = ''; }
+    for (const el of f.querySelectorAll('select')) for (const o of el.options) o.defaultSelected = o.selected;
+  }
   if (f.dataset.form === 'login') {
     try { await store.signIn(fd.get('email'), fd.get('pw')); } catch (e) { $app.innerHTML = viewLogin('That email and password didn’t work. Try again.'); }
   } else if (f.dataset.form === 'step') {
