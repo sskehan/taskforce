@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.17';
-import { createStore, DEMO } from './store.js?v=1.17';
-import * as DBX from './dropbox.js?v=1.17';
+import * as L from './logic.js?v=1.18';
+import { createStore, DEMO } from './store.js?v=1.18';
+import * as DBX from './dropbox.js?v=1.18';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.17';
+export const VERSION = '1.18';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -967,7 +967,7 @@ function viewCalendar() {
     lower = `<div class="lab">${c.sel === t ? 'Today' : esc(L.niceDate(c.sel, t))} <button data-act="go" data-to="#/event/new?date=${c.sel}">+ Event this day</button></div>${es.length ? `<div class="box">${es.map(entryRow).join('')}</div>` : '<div class="empty" style="padding:14px">Nothing on this day.</div>'}`;
   }
   return `<div class="wrap">
-  <div class="top"><h1>${esc(title)}</h1><div style="display:flex;gap:6px"><button class="iconbtn" data-act="cmonth" data-n="-1" aria-label="Previous month">${I.left}</button><button class="chip" data-act="ctoday">Today</button><button class="iconbtn" data-act="cmonth" data-n="1" aria-label="Next month">${I.right}</button></div></div>
+  <div class="top"><h1>${esc(title)}</h1><div class="calnav"><button class="iconbtn" data-act="cmonth" data-n="-1" aria-label="Previous month">${I.left}</button><button class="chip" data-act="ctoday">Today</button><button class="iconbtn" data-act="cmonth" data-n="1" aria-label="Next month">${I.right}</button></div></div>
   <div class="seg" style="margin-bottom:10px"><button class="${c.view !== 'agenda' ? 'on' : ''}" data-act="cview" data-v="month">Month</button><button class="${c.view === 'agenda' ? 'on' : ''}" data-act="cview" data-v="agenda">Agenda</button></div>
   ${c.view !== 'agenda' ? `<div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<div class="cdow">${d}</div>`).join('')}${grid}</div>
   <div class="legend" style="margin:8px 4px;flex-wrap:wrap"><span><i class="lg" style="background:#C8553D"></i>To Do</span><span><i class="lg" style="background:#6B8F47"></i>Items</span><span><i class="lg" style="background:#3D5A6C"></i>Events</span><span><i class="lg" style="background:#E9C46A"></i>Projects</span><span><i class="lg" style="background:#A0703C"></i>Get ready</span><span><i class="lg" style="background:var(--slate-l);width:14px;border-radius:3px"></i>Away</span></div>` : ''}

@@ -246,3 +246,20 @@ textarea.field{padding:10px 12px;min-height:80px}
 .seg4{gap:2px;padding:3px 2px}
 .seg4 button{font-size:12px;padding-left:2px;padding-right:2px;letter-spacing:-.2px}
 .seg4 .cnt{margin-left:3px;font-size:10px}
+/* v1.18: never wider than the screen, whatever the text size */
+html,body{max-width:100%;overflow-x:hidden}
+.top{flex-wrap:wrap;row-gap:8px}
+.top>*{min-width:0}
+.top h1{overflow-wrap:anywhere}
+.calnav{display:flex;gap:6px;flex:none;margin-left:auto}
+.chips{max-width:100%}
+.legend{flex-wrap:wrap;row-gap:4px}
+.box,.card,.list{max-width:100%}
+.seg4 button{flex:1 1 auto;width:auto;overflow:visible;text-overflow:clip;padding-left:6px;padding-right:6px;font-size:13px;letter-spacing:0}
+.seg4{flex-wrap:wrap;row-gap:3px}
+.addstep input,.addstep select,.field{min-width:0;max-width:100%}
+.addstep>*{min-width:0}
+.inline{flex-wrap:wrap}
+.inline>*{min-width:0}
+.inline>.grp{flex:1 1 120px}
+input[type=date],input[type=time]{min-width:0;max-width:100%}
