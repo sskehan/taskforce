@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.16';
-import { createStore, DEMO } from './store.js?v=1.16';
-import * as DBX from './dropbox.js?v=1.16';
+import * as L from './logic.js?v=1.17';
+import { createStore, DEMO } from './store.js?v=1.17';
+import * as DBX from './dropbox.js?v=1.17';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.16';
+export const VERSION = '1.17';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -448,8 +448,8 @@ function viewTrips() {
   const all = trips().sort((a, b) => a.date.localeCompare(b.date));
   const up = all.filter(e => tripEnd(e) >= t), past = all.filter(e => tripEnd(e) < t).reverse();
   const list = f === 'up' ? up : past;
-  const seg = (k, l, n) => `<button class="${f === k ? 'on' : ''}" data-act="tfilter" data-f="${k}">${l} ${n}</button>`;
-  const segs = `<div class="seg" style="margin-bottom:12px">${seg('up', 'Upcoming', up.length)}${seg('goals', 'Goals', visibleGoals().length)}<button class="${f === 'pack' ? 'on' : ''}" data-act="tfilter" data-f="pack">Packing</button>${seg('past', 'Past', past.length)}</div>`;
+  const seg = (k, l, n) => `<button class="${f === k ? 'on' : ''}" data-act="tfilter" data-f="${k}">${l}${n ? `<small class="cnt">${n}</small>` : ''}</button>`;
+  const segs = `<div class="seg seg4" style="margin-bottom:12px">${seg('up', 'Upcoming', up.length)}${seg('goals', 'Goals', visibleGoals().length)}<button class="${f === 'pack' ? 'on' : ''}" data-act="tfilter" data-f="pack">Packing</button>${seg('past', 'Past', past.length)}</div>`;
   if (f === 'pack') return `<div class="wrap"><div class="top"><div><div class="sub">Travel essentials</div><h1>Trips</h1></div></div>${segs}${packingBody()}</div>${nav()}`;
   if (f === 'goals') return `<div class="wrap"><div class="top"><div><div class="sub">Where to next?</div><h1>Trips</h1></div></div>
   ${segs}
@@ -631,12 +631,27 @@ const tripPacks = tid => S.packs.filter(x => x.tripId === tid).sort((a, b) => PA
 const packDone = x => (x.items || []).filter(i => i.done).length;
 const packerName = k => PEOPLE_ALL[k] || person(k).name;
 
-function packItems(host, kind, id, items, checkable, camp) {
+// Groups in a list: the standard ones in order, then any of your own groups, then Other.
+function packGroups(items, camp) {
   const cats = camp ? CAMP_CATS : TRAVEL_CATS;
-  const order = [...cats.filter(c => c !== 'Other'), ...PACK_CATS.filter(c => !cats.includes(c) && c !== 'Other'), 'Other'];
-  const groups = order.map(c => ({ c, list: items.map((x, i) => ({ ...x, i })).filter(x => (PACK_CATS.includes(x.cat) ? x.cat : 'Other') === c) })).filter(g => g.list.length);
-  return groups.map(g => `<div class="lab">${g.c} <span>${checkable ? g.list.filter(x => x.done).length + '/' : ''}${g.list.length}</span></div><div class="box">${g.list.map(x => `<div class="step ${checkable && x.done ? 'on' : ''}">${checkable ? `<button class="cb ${x.done ? 'on' : ''}" data-act="ptick" data-k="${kind}" data-id="${id}" data-i="${x.i}" aria-label="Packed">${I.tick}</button>` : '<span class="dot"></span>'}<span style="flex:1">${esc(x.text)}${x.qty ? ` <span class="hint">× ${esc(x.qty)}</span>` : ''}${!checkable && x.power ? ` <span class="ptag ${x.power}">${POWER_TXT[x.power]}</span>` : ''}${checkable && x.src === 'camp' ? ' <span class="ptag">camp</span>' : ''}</span><button class="x" data-act="pitemdel" data-k="${kind}" data-id="${id}" data-i="${x.i}" aria-label="Remove">×</button></div>`).join('')}</div>`).join('')
-    + `<div class="lab">Add item</div><div class="box"><form class="addstep" data-form="pitem" data-k="${kind}" data-id="${id}" style="flex-wrap:wrap"><input name="text" placeholder="e.g. Beach towel" aria-label="Item" maxlength="60" style="flex-basis:100%"><select name="cat" class="field" aria-label="Group" style="flex:1;min-height:42px">${cats.map(c => `<option ${c === (cats.includes(S.lastCat) ? S.lastCat : cats[camp ? 0 : 1]) ? 'selected' : ''}>${c}</option>`).join('')}</select><input name="qty" placeholder="Qty" aria-label="Quantity" maxlength="6" style="flex:0 0 64px">${camp && !checkable ? `<select name="power" class="field" aria-label="Power" style="flex-basis:100%;min-height:42px"><option value="">Both on-grid and off-grid</option><option value="on">On-grid only (powered site)</option><option value="off">Off-grid only</option></select>` : ''}<button class="iconbtn" aria-label="Add item" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>`;
+  const custom = [...new Set(items.map(x => x.cat).filter(c => c && !PACK_CATS.includes(c)))].sort();
+  const order = [...cats.filter(c => c !== 'Other'), ...PACK_CATS.filter(c => !cats.includes(c) && c !== 'Other'), ...custom, 'Other'];
+  return { cats: [...cats.filter(c => c !== 'Other'), ...custom, 'Other'], order };
+}
+function packItems(host, kind, id, items, checkable, camp) {
+  const { cats, order } = packGroups(items, camp);
+  const groups = order.map(c => ({ c, list: items.map((x, i) => ({ ...x, i })).filter(x => (x.cat && order.includes(x.cat) ? x.cat : 'Other') === c) })).filter(g => g.list.length);
+  const dk = `data-k="${kind}" data-id="${id}"`;
+  return groups.map(g => `<div class="lab">${esc(g.c)}${g.c !== 'Other' ? ` <button class="grppen" data-act="pgroupren" ${dk} data-c="${esc(g.c)}" aria-label="Rename group ${esc(g.c)}">${I.edit}</button>` : ''} <span>${checkable ? g.list.filter(x => x.done).length + '/' : ''}${g.list.length}</span></div>
+    <div class="box">${g.list.map(x => `<div class="step ${checkable && x.done ? 'on' : ''}">${checkable ? `<button class="cb ${x.done ? 'on' : ''}" data-act="ptick" ${dk} data-i="${x.i}" aria-label="Packed">${I.tick}</button>` : '<span class="dot"></span>'}
+      <button class="tasktxt" data-act="pitemedit" ${dk} data-i="${x.i}"><span>${esc(x.text)}${x.qty ? ` <span class="hint">× ${esc(x.qty)}</span>` : ''}${!checkable && x.power ? ` <span class="ptag ${x.power}">${POWER_TXT[x.power]}</span>` : ''}</span></button>
+      <button class="pen" data-act="pitemedit" ${dk} data-i="${x.i}" aria-label="Edit ${esc(x.text)}">${I.edit}</button></div>`).join('')}</div>`).join('')
+    + `<div class="lab">Add item</div><div class="box"><form class="addstep addgrid" data-form="pitem" ${dk}>
+      <input name="text" placeholder="e.g. Beach towel" aria-label="Item" maxlength="60" class="ag-text">
+      <select name="cat" class="field ag-sel" aria-label="Group">${cats.map(c => `<option ${c === (cats.includes(S.lastCat) ? S.lastCat : cats[camp ? 0 : 1]) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <input name="qty" placeholder="Qty" aria-label="Quantity" maxlength="6" class="ag-qty">
+      <button class="iconbtn ag-add" aria-label="Add item" style="box-shadow:none;background:var(--soft)">${I.plus}</button>
+      ${camp && !checkable ? `<select name="power" class="field ag-text" aria-label="Power"><option value="">Both on-grid and off-grid</option><option value="on">On-grid only (powered site)</option><option value="off">Off-grid only</option></select>` : ''}</form></div>`;
 }
 
 function packingBody() {
@@ -1004,6 +1019,11 @@ function syncIdeaSheet() {
   const g = id => document.getElementById(id);
   if (g('id-t')) { S.sheet.text = g('id-t').value; S.sheet.cost = g('id-c').value; S.sheet.link = g('id-l').value; S.sheet.note = g('id-n').value; }
 }
+function syncPitemSheet() {
+  if (!S.sheet || S.sheet.type !== 'pitem') return;
+  const g = id => document.getElementById(id);
+  if (g('pi-t')) { S.sheet.text = g('pi-t').value; S.sheet.qty = g('pi-q').value; if (g('pi-p')) S.sheet.power = g('pi-p').value; }
+}
 function syncTaskSheet() {
   if (!S.sheet || S.sheet.type !== 'task') return;
   const g = id => document.getElementById(id);
@@ -1037,6 +1057,19 @@ function sheetHtml() {
     <div class="grp"><label for="ss-n">Plan (optional)</label><input id="ss-n" class="field" value="${esc(sh.note || '')}" data-change="ssn" maxlength="80" placeholder="e.g. Lay first 10 m²"></div>
     <div class="preview">${h > 0 ? `<b>${esc(L.hoursText(h))}</b> on ${esc(L.niceDate(sh.date, t))}. Shows on the Calendar for both of you.` : 'End time needs to be after the start.'}${free.length ? ` Heads up: ${esc(free.map(k => person(k).name).join(' & '))} marked away that day.` : ''}</div>
     <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dosession" ${h > 0 ? '' : 'disabled'}>Book it</button></div></div></div>`;
+  }
+  if (sh.type === 'pitem') {
+    const o = sh.k === 'pack' ? findPack(sh.id) : findList(sh.id); if (!o) return '';
+    const camp = sh.k === 'pack' ? o.listKey === 'camp' : o.kind === 'camping';
+    const { cats } = packGroups(o.items || [], camp);
+    const all = [...new Set([...cats, ...(sh.cat && !cats.includes(sh.cat) ? [sh.cat] : [])])];
+    return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Edit item" data-stop>
+    <div class="grab"></div><div><h2>Edit item</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(o.name)}</div></div>
+    <div class="grp"><label for="pi-t">Item</label><input id="pi-t" class="field" value="${esc(sh.text)}" maxlength="60"></div>
+    <div class="grp"><span class="l">Group</span><div class="chips" style="flex-wrap:wrap">${all.map(c => `<button type="button" class="chip ${sh.cat === c ? 'on' : ''}" data-act="picat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" class="chip" data-act="picatnew">+ New group</button></div></div>
+    <div class="inline"><div class="grp" style="flex:1"><label for="pi-q">Qty</label><input id="pi-q" class="field" value="${esc(sh.qty)}" maxlength="6" placeholder="e.g. 2"></div>
+    ${sh.k === 'plist' && camp ? `<div class="grp" style="flex:2"><label for="pi-p">Camping type</label><select id="pi-p" class="field"><option value="" ${!sh.power ? 'selected' : ''}>Both</option><option value="on" ${sh.power === 'on' ? 'selected' : ''}>On-grid only</option><option value="off" ${sh.power === 'off' ? 'selected' : ''}>Off-grid only</option></select></div>` : ''}</div>
+    <div class="btns"><button class="btn alt" data-act="pitemdelsheet" style="color:var(--late-d)">Delete</button><button class="btn terra" style="flex:2" data-act="dopitem">Save</button></div></div></div>`;
   }
   if (sh.type === 'packadd') {
     const e = findEv(sh.id); if (!e) return ''; const have = new Set(tripPacks(e.id).map(x => x.listKey));
@@ -1400,6 +1433,20 @@ document.addEventListener('click', async ev => {
         const extra = cl ? clone(cl.items || []).filter(i => powerOk(i, power)).map(({ power: _p, ...i }) => ({ ...i, src: 'camp' })) : [];
         await store.saveDoc('packs', null, { ...base, name: l?.name || w.name, packer: l?.packer || w.packer, items: [...clone(l?.items || STARTER_PACKS[k] || []), ...extra].map(i => ({ ...i, done: false })) }); }
       rerender(); toast('Packing lists added', sh.pick.length + ' list' + (sh.pick.length > 1 ? 's' : '')); break; }
+    case 'pitemedit': { const k = el.dataset.k, o = k === 'pack' ? findPack(id) : findList(id), x = o?.items?.[+el.dataset.i]; if (!x) break;
+      S.sheet = { type: 'pitem', k, id, i: +el.dataset.i, text: x.text, cat: x.cat || 'Other', qty: x.qty || '', power: x.power || '' }; rerender(); break; }
+    case 'picat': syncPitemSheet(); S.sheet.cat = el.dataset.v; rerender(); break;
+    case 'picatnew': { syncPitemSheet(); const n = (prompt('Name the new group (e.g. Beach gear)') || '').trim().slice(0, 24); if (!n) break; S.sheet.cat = n; rerender(); break; }
+    case 'dopitem': { syncPitemSheet(); const sh = S.sheet, col = sh.k === 'pack' ? 'packs' : 'packlists', o = col === 'packs' ? findPack(sh.id) : findList(sh.id); if (!o) break;
+      const text = String(sh.text || '').trim(); if (!text) { toast('An item needs a name', ''); break; }
+      const items = clone(o.items || []), cur = items[sh.i] || {}; const { power: _old, qty: _q, ...rest } = cur;
+      items[sh.i] = { ...rest, text, cat: sh.cat || 'Other', ...(String(sh.qty || '').trim() ? { qty: String(sh.qty).trim() } : {}), ...(col === 'packlists' ? (sh.power ? { power: sh.power } : {}) : (cur.power ? { power: cur.power } : {})) };
+      S.sheet = null; await store.saveDoc(col, o.id, { items }); rerender(); toast('Item saved', text); break; }
+    case 'pitemdelsheet': { const sh = S.sheet, col = sh.k === 'pack' ? 'packs' : 'packlists', o = col === 'packs' ? findPack(sh.id) : findList(sh.id); if (!o) break;
+      const items = clone(o.items || []); items.splice(sh.i, 1); S.sheet = null; await store.saveDoc(col, o.id, { items }); rerender(); break; }
+    case 'pgroupren': { const col = el.dataset.k === 'pack' ? 'packs' : 'packlists', o = col === 'packs' ? findPack(id) : findList(id); if (!o) break;
+      const from = el.dataset.c, n = (prompt(`Rename the group "${from}" to:`, from) || '').trim().slice(0, 24); if (!n || n === from) break;
+      await store.saveDoc(col, o.id, { items: (o.items || []).map(x => (x.cat || 'Other') === from ? { ...x, cat: n } : x) }); toast('Group renamed', n); break; }
     case 'ptick': { const x = findPack(id); if (!x) break; const items = clone(x.items || []); items[+el.dataset.i].done = !items[+el.dataset.i].done; await store.saveDoc('packs', id, { items }); break; }
     case 'pitemdel': { const col = el.dataset.k === 'pack' ? 'packs' : 'packlists', o = col === 'packs' ? findPack(id) : findList(id); if (!o) break; const items = clone(o.items || []); items.splice(+el.dataset.i, 1); await store.saveDoc(col, id, { items }); break; }
     case 'packreset': { const x = findPack(id); if (!x || !confirm('Untick everything on this list?')) break; await store.saveDoc('packs', id, { items: (x.items || []).map(i => ({ ...i, done: false })) }); break; }

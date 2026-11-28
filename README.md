@@ -1,11 +1,14 @@
-# TaskForce v1.01
+# TaskForce v1.17
 
-Home jobs, sorted. A shared household jobs and reminders app for Shaun and Lyndsey, replacing the Household Chores list in Microsoft To Do.
+Your home, sorted. A shared household app for Shaun and Lyndsey: to-dos and reminders (replacing the Household Chores list in Microsoft To Do), projects and hobbies, a family calendar, and trips with packing lists that Emma and Alex can tick off on their own phones.
 
-- **Jobs** repeat on a fixed schedule (cleaning, sheets) or from when they were last done (charging, worming, car cleans).
-- **Items** that wear out (CPAP parts) track when they were fitted, with **Still good** to push a replacement back without losing the history.
-- Everything To Do does: steps, My Day, important star, due dates, repeats, assign to a person, notes, photo, who added it.
-- Plus: home score, overdue catch-up without piles of copies, per-job reminder repeats, full history of who did what.
+Five tabs: **Home · To Do · Projects · Trips · Calendar**
+
+- **To Do**: repeating to-dos on a fixed schedule (cleaning, sheets) or from when they were last done (charging, worming, car cleans). **Items** that wear out (CPAP parts) track when they were fitted, with **Still good** to push a replacement back. Everything Microsoft To Do does: steps, My Day, star, due dates, repeats, assign, notes, photo, who added it. Plus a home score, overdue catch-up without piles of copies, per-item reminder repeats and full history.
+- **Projects**: house jobs and hobbies (e.g. video editing). Estimates in hours/days/weeks, tasks with due dates, work sessions on the calendar, materials and costs, "get ready" reminders, time log with estimate vs actual. Hobby projects can be ongoing, and any project can be "Just me".
+- **Trips**: every Holiday event becomes a trip with a countdown, ideas board (👍 from each of you), budget and notes. **Goals** for dream trips with a "Worth it?" score, savings progress and **Make it a trip**. **Packing** lists per person (Shaun & Lyndsey, Brooke, Emma, Alex) plus a shared **Camping gear** list with on-grid / off-grid items.
+- **Calendar**: month and agenda views of to-dos, events, project sessions and trips. Events can repeat, remind you, be private, or mark someone as away (which pauses their to-do reminders).
+- **Backups**: automatic to Dropbox, or to a file.
 
 The app is a web app hosted on GitHub Pages. Data lives in Firebase (free plan) and syncs live between both phones. Push reminders come from a small job that GitHub runs every hour for free.
 
@@ -36,7 +39,7 @@ Allow about 30 minutes. Use Chrome on your phone for each step.
 
 ### 4. Database
 1. **Build > Firestore Database > Create database**. Location: **australia-southeast1 (Sydney)**. Start in **production mode**.
-2. **Rules** tab: replace everything with the text of `firestore.rules`, put your two emails in where it says PASTE, then **Publish**.
+2. **Rules** tab: replace everything with the text of `firestore.rules`, then **Publish**. (The file already has your, Lyndsey's, Emma's and Alex's emails.)
 
 ### 5. Push reminders
 1. **Project settings (cog) > Cloud Messaging > Web Push certificates > Generate key pair**. Copy the key into `vapidKey` in `firebase-config.js`.
@@ -55,18 +58,52 @@ Allow about 30 minutes. Use Chrome on your phone for each step.
 
 ---
 
+### 7. Emma and Alex (packing lists only)
+1. **Authentication > Users > Add user**: `emmajskehan@gmail.com` and `alexskehan1@gmail.com`, each with a password.
+2. Make sure the current `firestore.rules` is published (step 4). It lets them see and tick only their own packing lists and the shared trip details, nothing else.
+3. Check it in **Firestore > Rules > Rules Playground**: a **get** of `jobs/test` as Emma should be **denied**, as you **allowed**.
+4. On a trip, **+ Add packing lists** and tick Emma and/or Alex. On their phones they open the app address, sign in and add it to the home screen.
+
+### 8. Dropbox backup (optional)
+1. In the Dropbox App Console the TaskForce app needs **files.content.write**, **files.content.read** and **account_info.read** ticked on the Permissions tab.
+2. In the app: **Settings > Dropbox backup > Connect**, tap **Allow** in Dropbox, copy the code it shows, paste it back in TaskForce and tap **Finish**.
+3. From then on it backs up a minute after changes, keeping the latest copy plus 30 daily copies in **Apps > TaskForce**.
+
 ## How reminders work
 - Every hour (at about 7 past) GitHub runs `reminders/send.mjs`. It checks each job's reminder settings and sends a push to whoever the job is assigned to (**Either** = both of you).
 - Reminders go out at the job's reminder time (default 6pm), or soon after. If a job isn't done, it reminds again on the schedule you chose (daily, every 2 days, and so on).
 - If more than three jobs need someone at once, they get one summary notification instead of a flood.
 - Notification buttons: **Done / Replaced** opens the app and ticks it off (with Undo). **Still good** opens the extend sheet.
+- Calendar events can remind you (at the start, 1 hour, 1 day or 1 week before). Project tasks with a due date and "get ready" items remind on the day.
+- While someone is marked **away** on the calendar, their to-do reminders pause.
 - GitHub pauses hourly jobs in repos that have had no changes for 60 days. The *Keep reminders switched on* job makes a tiny monthly commit so that never happens.
 
 ## Backups
-Settings > **Back up to a file** saves everything (jobs, history, settings) as a `.json` file. **Restore from a backup file** brings it back.
+- **Dropbox** (step 8) backs up automatically; **Restore…** brings back the latest or any of the last 30 days.
+- Settings > **Back up to a file** saves everything (to-dos, history, projects, events, trips, goals, packing lists, settings) as a `.json` file. **Restore from a backup file** brings it back.
 
 ## Updating
-Change files on GitHub as usual. The app picks up the new version next time it's opened with signal. Version numbers: 1.0, 1.01 (more reliable install), 1.02…
+Each update comes as a zip of only the changed files. Extract it, upload the files to GitHub (keeping folders such as `reminders/`), wait about 2 minutes, then fully close and reopen the app. **Settings** shows the version.
+
+| Version | What changed |
+|---|---|
+| 1.0 | First release |
+| 1.01 | More reliable install |
+| 1.02 | Logo on Home |
+| 1.03 | Due date updates when the repeat changes |
+| 1.04 | Projects and Calendar, 4 tabs |
+| 1.05 | Hobbies, ongoing projects, full tasks, "Just me" |
+| 1.06 | Jobs renamed **To Do** |
+| 1.07 | + buttons no longer cover cards; edit categories and hobbies |
+| 1.08–1.09 | Dropbox backup (copy-and-paste sign-in) |
+| 1.10 | Bottom bar docked and centred |
+| 1.11 | **Trips** tab: trip pages, ideas board, Next trip on Home |
+| 1.12 | Goals with "Worth it?" score and Make it a trip |
+| 1.13 | Packing lists per person |
+| 1.14 | Emma and Alex sign in to their own packing lists (new `firestore.rules`) |
+| 1.15 | Camping gear list, on-grid / off-grid |
+| 1.16 | Packing list picker fixed; typing kept when the screen refreshes |
+| 1.17 | Edit packing items and groups (pencil), own groups, tidier add-item row and Trips switch |
 
 ## Files
 | File | What it is |
@@ -80,4 +117,6 @@ Change files on GitHub as usual. The app picks up the new version next time it's
 | `reminders/` | The hourly reminder job |
 | `icons/` | App icon and notification badge |
 | `.github/workflows/` | When GitHub runs the reminder and keep-alive jobs |
-| `firestore.rules` | Who can read and change data (only the two of you) |
+| `dropbox.js` | Dropbox backup |
+| `firestore.rules` | Who can read and change data (you two everything; Emma and Alex only their packing lists) |
+| `README.md` | This guide |
