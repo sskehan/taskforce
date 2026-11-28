@@ -263,3 +263,12 @@ html,body{max-width:100%;overflow-x:hidden}
 .inline>*{min-width:0}
 .inline>.grp{flex:1 1 120px}
 input[type=date],input[type=time]{min-width:0;max-width:100%}
+/* v1.19: stand-out + buttons in every add box, tag colours, not-needed section */
+.addstep .iconbtn{background:var(--terra)!important;color:#fff!important;box-shadow:0 3px 8px rgba(181,70,47,.35)!important;border-radius:12px}
+.addstep .iconbtn svg{stroke:#fff;width:22px;height:22px}
+.addstep .iconbtn:active{transform:scale(.95)}
+.ptag.w-overseas{background:#DCE6EE;color:#2F4A5A}
+.ptag.w-warm{background:#F6EBC6;color:#7A5A12}
+.ptag.w-cold{background:#E3E8F3;color:#3C4C78}
+.skipbox{opacity:.6}
+.skipbox .chip{flex:none}

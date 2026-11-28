@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.18';
-import { createStore, DEMO } from './store.js?v=1.18';
-import * as DBX from './dropbox.js?v=1.18';
+import * as L from './logic.js?v=1.19';
+import { createStore, DEMO } from './store.js?v=1.19';
+import * as DBX from './dropbox.js?v=1.19';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.18';
+export const VERSION = '1.19';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -628,7 +628,13 @@ const findPack = id => S.packs.find(x => x.id === id);
 const findList = id => S.packlists.find(x => x.id === id);
 const listFor = (key, kind = 'travel') => S.packlists.find(x => x.listKey === key && (x.kind || 'travel') === kind);
 const tripPacks = tid => S.packs.filter(x => x.tripId === tid).sort((a, b) => PACK_WHO.findIndex(w => w.key === a.listKey) - PACK_WHO.findIndex(w => w.key === b.listKey));
-const packDone = x => (x.items || []).filter(i => i.done).length;
+const packDone = x => (x.items || []).filter(i => i.done && !i.skip).length;
+const packTotal = x => (x.items || []).filter(i => !i.skip).length;
+// v1.19: master-list tags. Untagged items always come; tagged ones only when the trip matches.
+const WHEN_TXT = { overseas: 'Overseas only', warm: 'Warm weather', cold: 'Cold weather' };
+const whenOk = (i, scope) => !i.when || (i.when === 'overseas' ? !!scope?.intl : (scope?.weather || 'any') === 'any' || scope.weather === i.when);
+const itemFits = (i, scope, power) => whenOk(i, scope) && (!power || powerOk(i, power));
+const AUTO_TAGS = [[/passport(s)?$|^passports|travel insurance|travel adapter|foreign cash|currency|visa/i, 'overseas'], [/swimmers|sunscreen|^hats?$|^cap$|thongs|beach/i, 'warm'], [/jacket|jumper|beanie|thermal|gloves|scarf/i, 'cold']];
 const packerName = k => PEOPLE_ALL[k] || person(k).name;
 
 // Groups in a list: the standard ones in order, then any of your own groups, then Other.
@@ -640,12 +646,14 @@ function packGroups(items, camp) {
 }
 function packItems(host, kind, id, items, checkable, camp) {
   const { cats, order } = packGroups(items, camp);
-  const groups = order.map(c => ({ c, list: items.map((x, i) => ({ ...x, i })).filter(x => (x.cat && order.includes(x.cat) ? x.cat : 'Other') === c) })).filter(g => g.list.length);
+  const all = items.map((x, i) => ({ ...x, i })), skipped = checkable ? all.filter(x => x.skip) : [];
+  const groups = order.map(c => ({ c, list: all.filter(x => !(checkable && x.skip)).filter(x => (x.cat && order.includes(x.cat) ? x.cat : 'Other') === c) })).filter(g => g.list.length);
   const dk = `data-k="${kind}" data-id="${id}"`;
   return groups.map(g => `<div class="lab">${esc(g.c)}${g.c !== 'Other' ? ` <button class="grppen" data-act="pgroupren" ${dk} data-c="${esc(g.c)}" aria-label="Rename group ${esc(g.c)}">${I.edit}</button>` : ''} <span>${checkable ? g.list.filter(x => x.done).length + '/' : ''}${g.list.length}</span></div>
     <div class="box">${g.list.map(x => `<div class="step ${checkable && x.done ? 'on' : ''}">${checkable ? `<button class="cb ${x.done ? 'on' : ''}" data-act="ptick" ${dk} data-i="${x.i}" aria-label="Packed">${I.tick}</button>` : '<span class="dot"></span>'}
-      <button class="tasktxt" data-act="pitemedit" ${dk} data-i="${x.i}"><span>${esc(x.text)}${x.qty ? ` <span class="hint">× ${esc(x.qty)}</span>` : ''}${!checkable && x.power ? ` <span class="ptag ${x.power}">${POWER_TXT[x.power]}</span>` : ''}</span></button>
+      <button class="tasktxt" data-act="pitemedit" ${dk} data-i="${x.i}"><span>${esc(x.text)}${x.qty ? ` <span class="hint">× ${esc(x.qty)}</span>` : ''}${!checkable && x.power ? ` <span class="ptag ${x.power}">${POWER_TXT[x.power]}</span>` : ''}${!checkable && x.when ? ` <span class="ptag w-${x.when}">${WHEN_TXT[x.when]}</span>` : ''}</span></button>
       <button class="pen" data-act="pitemedit" ${dk} data-i="${x.i}" aria-label="Edit ${esc(x.text)}">${I.edit}</button></div>`).join('')}</div>`).join('')
+    + (skipped.length ? `<div class="lab">Not needed this trip <span>${skipped.length}</span></div><div class="box skipbox">${skipped.map(x => `<div class="step"><span class="dot"></span><span style="flex:1">${esc(x.text)}</span><button class="chip" data-act="pskip" ${dk} data-i="${x.i}">Bring back</button></div>`).join('')}</div>` : '')
     + `<div class="lab">Add item</div><div class="box"><form class="addstep addgrid" data-form="pitem" ${dk}>
       <input name="text" placeholder="e.g. Beach towel" aria-label="Item" maxlength="60" class="ag-text">
       <select name="cat" class="field ag-sel" aria-label="Group">${cats.map(c => `<option ${c === (cats.includes(S.lastCat) ? S.lastCat : cats[camp ? 0 : 1]) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -666,11 +674,11 @@ function packingBody() {
   ${listFor('camp', 'camping') ? `<div class="box">${CAMP_WHO.map(w => { const l = listFor(w.key, 'camping'); return l ? `<button class="row" data-act="go" data-to="#/plist/${l.id}"><span class="badge sm c-gum">⛺</span><div style="flex:1"><div class="rt">${esc(l.name)}</div><div class="rs">${(l.items || []).length} items${w.key === 'camp' ? ` · ${(l.items || []).filter(i => i.power === 'off').length} off-grid only, ${(l.items || []).filter(i => i.power === 'on').length} on-grid only` : ''} · packed by ${esc(packerName(l.packer))}</div></div><span class="end">${I.right.replace('<svg', '<svg width="16" height="16"')}</span></button>` : ''; }).join('')}</div>`
     : `<button class="btn alt" style="box-shadow:none" data-act="campsetup">Set up camping lists</button><div class="hint" style="margin:8px 6px;text-align:center">Uses your old camp list: tents, kitchen box, Bluetti, fridge, firepit and more.</div>`}`;
 }
-const packCard = x => { const n = (x.items || []).length, d = packDone(x); return `<button class="card" data-act="go" data-to="#/pack/${x.id}" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;gap:12px;align-items:center"><span class="badge c-wattle">${I.trip}</span><div class="ct"><div class="t">${esc(x.name)}</div><div class="s">Packed by ${esc(packerName(x.packer))} · ${d}/${n} packed</div></div>${n && d === n ? '<span class="pill p-ok">All packed</span>' : ''}</div><div class="hbar"><span style="width:${n ? Math.round(d / n * 100) : 0}%;background:var(--gum-d)"></span></div></button>`; };
+const packCard = x => { const n = packTotal(x), d = packDone(x); return `<button class="card" data-act="go" data-to="#/pack/${x.id}" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;gap:12px;align-items:center"><span class="badge c-wattle">${I.trip}</span><div class="ct"><div class="t">${esc(x.name)}</div><div class="s">Packed by ${esc(packerName(x.packer))} · ${d}/${n} packed</div></div>${n && d === n ? '<span class="pill p-ok">All packed</span>' : ''}</div><div class="hbar"><span style="width:${n ? Math.round(d / n * 100) : 0}%;background:var(--gum-d)"></span></div></button>`; };
 
 function tripPackSection(e) {
   const ps = tripPacks(e.id);
-  return `<div class="lab">Packing ${ps.length ? `<span>${ps.reduce((a, x) => a + packDone(x), 0)}/${ps.reduce((a, x) => a + (x.items || []).length, 0)} packed</span>` : ''}</div>
+  return `<div class="lab">Packing ${ps.length ? `<span>${ps.reduce((a, x) => a + packDone(x), 0)}/${ps.reduce((a, x) => a + packTotal(x), 0)} packed</span>` : ''}</div>
   ${ps.length ? `<div class="list">${ps.map(packCard).join('')}</div>` : ''}
   <button class="row" data-act="packadd" data-id="${e.id}" style="color:var(--terra-d);font-weight:700;margin-top:${ps.length ? 8 : 0}px">${ps.length ? '+ Add another person\'s list' : '+ Add packing lists'}</button>`;
 }
@@ -679,13 +687,13 @@ function viewPack(id) {
   const x = findPack(id), t = T();
   if (!x) return `<div class="wrap"><div class="top"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button></div><div class="empty">That packing list has been removed.</div></div>${nav()}`;
   const e = findEv(x.tripId), trip = e ? { title: e.title, date: e.date, endDate: tripEnd(e), where: e.trip?.where } : { title: x.tripTitle, date: x.tripDate, endDate: x.tripEnd, where: x.where };
-  const n = (x.items || []).length, d = packDone(x);
+  const n = packTotal(x), d = packDone(x);
   const tr = { date: trip.date, endDate: trip.endDate };
   return `<div class="wrap">
   <div class="dhead c-wattle" style="color:var(--ink)">
     <div class="dtop"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button>${S.me?.kid ? '' : `<button class="iconbtn" data-act="packdel" data-id="${x.id}" aria-label="Remove this list">${I.trash}</button>`}</div>
     <div><div class="sub" style="font-weight:700">${esc(trip.title || 'Trip')}${trip.where ? ' · ' + esc(trip.where) : ''}</div><h1 class="hd" style="margin:2px 0 0;font-size:28px;line-height:1.08">${esc(x.name)}</h1></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${trip.date ? `<span class="pill" style="background:#fff;color:var(--ink)">${esc(tripDates(tr, t))}</span><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(tr, t))}</span>` : ''}<span class="pill" style="background:#fff;color:var(--ink)">Packed by ${esc(packerName(x.packer))}</span>${x.kind === 'camping' ? `<span class="pill" style="background:#fff;color:var(--ink)">⛺ Camping · ${x.power === 'off' ? 'Off-grid' : 'On-grid'}</span>` : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${trip.date ? `<span class="pill" style="background:#fff;color:var(--ink)">${esc(tripDates(tr, t))}</span><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(tr, t))}</span>` : ''}<span class="pill" style="background:#fff;color:var(--ink)">Packed by ${esc(packerName(x.packer))}</span>${x.kind === 'camping' ? `<span class="pill" style="background:#fff;color:var(--ink)">⛺ Camping · ${x.power === 'off' ? 'Off-grid' : 'On-grid'}</span>` : ''}${x.scope ? `<span class="pill" style="background:#fff;color:var(--ink)">${x.scope.intl ? '✈️ Overseas' : 'Domestic'}${x.scope.weather === 'warm' ? ' · ☀️ Warm' : x.scope.weather === 'cold' ? ' · ❄️ Cold' : ''}</span>` : ''}</div>
   </div>
   <div class="box" style="margin-top:14px;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>${d} of ${n} packed</b>${n && d === n ? '<span class="pill p-ok">All packed 🎉</span>' : ''}</div><div class="hbar"><span style="width:${n ? Math.round(d / n * 100) : 0}%;background:var(--gum-d)"></span></div></div>
   ${packItems('pack', 'pack', x.id, x.items || [], true, x.listKey === 'camp')}
@@ -702,6 +710,7 @@ function viewPlist(id) {
   <div class="top"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><div style="flex:1;margin-left:12px"><div class="sub">Saved packing list</div><h1 style="font-size:24px">${esc(l.name)}</h1></div></div>
   <div class="hint" style="margin:0 6px 4px">${(l.items || []).length} items. Each new trip gets a fresh copy of this list.</div>
   ${l.kind === 'camping' ? `<div class="hint" style="margin:0 6px 6px">All the family's camping gear, packed by ${esc(packerName(l.packer))}. Items marked on-grid or off-grid only appear on trips of that type. Everyone else packs their own clothes and toiletries on their own list.</div>` : ''}
+  ${l.kind !== 'camping' ? `<div class="box" style="padding:12px 14px;margin-top:8px"><div class="rt" style="font-weight:700">Tags: only pack what the trip needs</div><div class="rs" style="margin:4px 0 10px">Tag items as <b>Overseas only</b>, <b>Warm</b> or <b>Cold</b> with the pencil. When you add lists to a trip you pick Domestic/Overseas and the weather, and tagged items that don't fit are left off.</div><button class="chip" data-act="autotag" data-id="${l.id}">Auto-tag common items</button></div>` : ''}
   ${packItems('plist', 'plist', l.id, l.items || [], false, l.kind === 'camping')}
   <div class="grp" style="margin-top:12px"><label for="pl-p">Who packs this list</label><select id="pl-p" class="field" data-change="packer" data-k="plist" data-id="${l.id}">${Object.entries(PEOPLE_ALL).map(([k, v]) => `<option value="${k}" ${l.packer === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
   </div>${nav()}`;
@@ -711,7 +720,7 @@ function viewPlist(id) {
 function viewKidHome() {
   const t = T(), mine = [...S.packs].sort((a, b) => String(a.tripDate).localeCompare(String(b.tripDate)));
   const up = mine.filter(x => (x.tripEnd || x.tripDate || t) >= t), past = mine.filter(x => (x.tripEnd || x.tripDate || t) < t).reverse();
-  const card = x => { const e = findEv(x.tripId), tr = { date: e?.date || x.tripDate, endDate: e ? tripEnd(e) : x.tripEnd }, n = (x.items || []).length, d = packDone(x);
+  const card = x => { const e = findEv(x.tripId), tr = { date: e?.date || x.tripDate, endDate: e ? tripEnd(e) : x.tripEnd }, n = packTotal(x), d = packDone(x);
     return `<button class="card" data-act="go" data-to="#/pack/${x.id}" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;gap:12px;align-items:center"><span class="badge c-slate">${I.trip}</span><div class="ct"><div class="t">${esc(e?.title || x.tripTitle || 'Trip')}</div><div class="s">${tr.date ? esc(tripDates(tr, t)) : ''}</div></div>${tr.date ? `<span class="pill ${tr.date <= t && t <= tr.endDate ? 'p-ok' : 'p-soon'}">${esc(tripWhen(tr, t))}</span>` : ''}</div>
     <div style="display:flex;align-items:center;gap:10px"><div class="hbar" style="flex:1"><span style="width:${n ? Math.round(d / n * 100) : 0}%;background:var(--gum-d)"></span></div><span class="hint" style="font-weight:700;color:var(--ink)">${d}/${n} packed</span></div></button>`; };
   return `<div class="wrap" style="padding-bottom:40px">
@@ -1069,6 +1078,8 @@ function sheetHtml() {
     <div class="grp"><span class="l">Group</span><div class="chips" style="flex-wrap:wrap">${all.map(c => `<button type="button" class="chip ${sh.cat === c ? 'on' : ''}" data-act="picat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" class="chip" data-act="picatnew">+ New group</button></div></div>
     <div class="inline"><div class="grp" style="flex:1"><label for="pi-q">Qty</label><input id="pi-q" class="field" value="${esc(sh.qty)}" maxlength="6" placeholder="e.g. 2"></div>
     ${sh.k === 'plist' && camp ? `<div class="grp" style="flex:2"><label for="pi-p">Camping type</label><select id="pi-p" class="field"><option value="" ${!sh.power ? 'selected' : ''}>Both</option><option value="on" ${sh.power === 'on' ? 'selected' : ''}>On-grid only</option><option value="off" ${sh.power === 'off' ? 'selected' : ''}>Off-grid only</option></select></div>` : ''}</div>
+    ${sh.k === 'plist' && !camp ? `<div class="grp"><span class="l">When to pack it</span><div class="chips" style="flex-wrap:wrap">${[['', 'Every trip'], ['overseas', 'Overseas only'], ['warm', 'Warm weather'], ['cold', 'Cold weather']].map(([v, l]) => `<button type="button" class="chip ${(sh.when || '') === v ? 'on' : ''}" data-act="piwhen" data-v="${v}">${l}</button>`).join('')}</div></div>` : ''}
+    ${sh.k === 'pack' ? `<button class="btn alt" style="box-shadow:none" data-act="pskip" data-k="pack" data-id="${sh.id}" data-i="${sh.i}" data-close="1">${sh.skip ? 'Needed after all' : 'Not needed this trip'}</button>` : ''}
     <div class="btns"><button class="btn alt" data-act="pitemdelsheet" style="color:var(--late-d)">Delete</button><button class="btn terra" style="flex:2" data-act="dopitem">Save</button></div></div></div>`;
   }
   if (sh.type === 'packadd') {
@@ -1076,9 +1087,11 @@ function sheetHtml() {
     return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Add packing lists" data-stop>
     <div class="grab"></div><div><h2>Who's going?</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(e.title)} · tick each list to add. Everyone gets a fresh copy of their saved list.</div></div>
     <div class="seg"><button class="${sh.kind !== 'camping' ? 'on' : ''}" data-act="packkind" data-v="travel">Travel</button><button class="${sh.kind === 'camping' ? 'on' : ''}" data-act="packkind" data-v="camping">⛺ Camping</button></div>
+    <div class="seg"><button class="${!sh.intl ? 'on' : ''}" data-act="packscope" data-f="intl" data-v="">Domestic</button><button class="${sh.intl ? 'on' : ''}" data-act="packscope" data-f="intl" data-v="1">✈️ Overseas</button></div>
+    <div class="seg"><button class="${(sh.weather || 'any') === 'any' ? 'on' : ''}" data-act="packscope" data-f="weather" data-v="any">Any weather</button><button class="${sh.weather === 'warm' ? 'on' : ''}" data-act="packscope" data-f="weather" data-v="warm">☀️ Warm</button><button class="${sh.weather === 'cold' ? 'on' : ''}" data-act="packscope" data-f="weather" data-v="cold">❄️ Cold</button></div>
     ${sh.kind === 'camping' ? `<div class="seg"><button class="${sh.power !== 'off' ? 'on' : ''}" data-act="packpower" data-v="on">On-grid (powered site)</button><button class="${sh.power === 'off' ? 'on' : ''}" data-act="packpower" data-v="off">Off-grid</button></div>
     <div class="box"><button class="row" ${have.has('camp') ? 'disabled style="opacity:.5"' : 'data-act="packpick" data-v="camp"'}><span class="cb ${sh.pick.includes('camp') || have.has('camp') ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">⛺ Camping gear</div><div class="rs">${have.has('camp') ? 'Already on this trip' : `${(listFor('camp', 'camping')?.items || CAMP_STARTER.camp).filter(i => powerOk(i, sh.power || 'on')).length} items for ${sh.power === 'off' ? 'off-grid' : 'on-grid'} · packed by ${esc(packerName(listFor('camp', 'camping')?.packer || 'shaun'))}`}</div></div></button></div>` : ''}
-    <div class="box">${PACK_WHO.map(w => { const l = listFor(w.key), on = sh.pick.includes(w.key), done = have.has(w.key); return `<button class="row" ${done ? 'disabled style="opacity:.5"' : `data-act="packpick" data-v="${w.key}"`}><span class="cb ${on || done ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">${esc(l?.name || w.name)}</div><div class="rs">${done ? 'Already on this trip' : `${(l?.items || STARTER_PACKS[w.key]).length} items · packed by ${esc(packerName(l?.packer || w.packer))}`}</div></div></button>`; }).join('')}</div>
+    <div class="box">${PACK_WHO.map(w => { const l = listFor(w.key), on = sh.pick.includes(w.key), done = have.has(w.key); return `<button class="row" ${done ? 'disabled style="opacity:.5"' : `data-act="packpick" data-v="${w.key}"`}><span class="cb ${on || done ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">${esc(l?.name || w.name)}</div><div class="rs">${done ? 'Already on this trip' : `${(l?.items || STARTER_PACKS[w.key]).filter(i => whenOk(i, { intl: sh.intl, weather: sh.weather })).length} items · packed by ${esc(packerName(l?.packer || w.packer))}`}</div></div></button>`; }).join('')}</div>
     <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dopackadd" ${sh.pick.length ? '' : 'disabled'}>${sh.pick.length ? `Add ${sh.pick.length} list${sh.pick.length === 1 ? '' : 's'}` : 'Tick who to add'}</button></div></div></div>`;
   }
   if (sh.type === 'idea') {
@@ -1421,26 +1434,35 @@ document.addEventListener('click', async ev => {
       const have = new Set(tripPacks(id).map(x => x.listKey)); S.sheet = { type: 'packadd', id, kind: 'travel', power: 'on', pick: [] }; rerender(); break; }
     case 'packkind': S.sheet.kind = el.dataset.v; if (el.dataset.v === 'camping') { await ensureCampLists(); if (!tripPacks(S.sheet.id).some(x => x.listKey === 'camp') && !S.sheet.pick.includes('camp')) S.sheet.pick.push('camp'); } else S.sheet.pick = S.sheet.pick.filter(k => k !== 'camp'); rerender(); break;
     case 'packpower': S.sheet.power = el.dataset.v; rerender(); break;
+    case 'packscope': S.sheet[el.dataset.f] = el.dataset.f === 'intl' ? !!el.dataset.v : el.dataset.v; rerender(); break;
     case 'campsetup': await ensureCampLists(); toast('Camping lists ready', 'From your old camp list'); break;
     case 'packpick': { const k = el.dataset.v, s2 = new Set(S.sheet.pick); s2.has(k) ? s2.delete(k) : s2.add(k); S.sheet.pick = [...s2]; rerender(); break; }
     case 'dopackadd': { const sh = S.sheet, e = findEv(sh.id); if (!e || !sh.pick.length) break; S.sheet = null;
-      const camp = sh.kind === 'camping', power = sh.power || 'on';
+      const camp = sh.kind === 'camping', power = sh.power || 'on', scope = { intl: !!sh.intl, weather: sh.weather || 'any' };
       for (const k of sh.pick) {
-        const base = { tripId: e.id, tripTitle: e.title, tripDate: e.date, tripEnd: tripEnd(e), where: e.trip?.where || '', listKey: k, kind: camp ? 'camping' : 'travel', ...(camp ? { power } : {}), createdBy: S.me.key, createdAt: nowIso() };
+        const base = { tripId: e.id, tripTitle: e.title, tripDate: e.date, tripEnd: tripEnd(e), where: e.trip?.where || '', listKey: k, kind: camp ? 'camping' : 'travel', ...(camp ? { power } : {}), scope, createdBy: S.me.key, createdAt: nowIso() };
         if (k === 'camp') { const l = listFor('camp', 'camping');
-          await store.saveDoc('packs', null, { ...base, name: 'Camping gear', packer: l?.packer || 'shaun', items: clone(l?.items || CAMP_STARTER.camp).filter(i => powerOk(i, power)).map(({ power: _p, ...i }) => ({ ...i, done: false })) }); continue; }
+          await store.saveDoc('packs', null, { ...base, name: 'Camping gear', packer: l?.packer || 'shaun', items: clone(l?.items || CAMP_STARTER.camp).filter(i => itemFits(i, scope, power)).map(({ power: _p, ...i }) => ({ ...i, done: false })) }); continue; }
         const w = PACK_WHO.find(x => x.key === k), l = listFor(k), cl = camp ? listFor(k, 'camping') : null;
-        const extra = cl ? clone(cl.items || []).filter(i => powerOk(i, power)).map(({ power: _p, ...i }) => ({ ...i, src: 'camp' })) : [];
-        await store.saveDoc('packs', null, { ...base, name: l?.name || w.name, packer: l?.packer || w.packer, items: [...clone(l?.items || STARTER_PACKS[k] || []), ...extra].map(i => ({ ...i, done: false })) }); }
+        const extra = cl ? clone(cl.items || []).filter(i => itemFits(i, scope, power)).map(({ power: _p, ...i }) => ({ ...i, src: 'camp' })) : [];
+        await store.saveDoc('packs', null, { ...base, name: l?.name || w.name, packer: l?.packer || w.packer, items: [...clone(l?.items || STARTER_PACKS[k] || []).filter(i => whenOk(i, scope)), ...extra].map(i => ({ ...i, done: false })) }); }
       rerender(); toast('Packing lists added', sh.pick.length + ' list' + (sh.pick.length > 1 ? 's' : '')); break; }
     case 'pitemedit': { const k = el.dataset.k, o = k === 'pack' ? findPack(id) : findList(id), x = o?.items?.[+el.dataset.i]; if (!x) break;
-      S.sheet = { type: 'pitem', k, id, i: +el.dataset.i, text: x.text, cat: x.cat || 'Other', qty: x.qty || '', power: x.power || '' }; rerender(); break; }
+      S.sheet = { type: 'pitem', k, id, i: +el.dataset.i, text: x.text, cat: x.cat || 'Other', qty: x.qty || '', power: x.power || '', when: x.when || '', skip: !!x.skip }; rerender(); break; }
+    case 'piwhen': syncPitemSheet(); S.sheet.when = el.dataset.v; rerender(); break;
+    case 'pskip': { const x = findPack(id); if (!x) break; const items = clone(x.items || []), it = items[+el.dataset.i]; if (!it) break; it.skip = !it.skip; if (it.skip) it.done = false;
+      if (el.dataset.close) S.sheet = null; await store.saveDoc('packs', id, { items }); rerender(); toast(it.skip ? 'Not needed this trip' : 'Back on the list', it.text); break; }
+    case 'autotag': { const l = findList(id); if (!l) break; let n = 0;
+      const items = (l.items || []).map(i => { if (i.when) return i; const m = AUTO_TAGS.find(([re]) => re.test(i.text)); if (!m) return i; n++; return { ...i, when: m[1] }; });
+      if (!n) { toast('Nothing new to tag', 'Use the pencil to tag items yourself'); break; }
+      await store.saveDoc('packlists', id, { items }); toast(`Tagged ${n} item${n > 1 ? 's' : ''}`, 'Check them and change any with the pencil'); break; }
     case 'picat': syncPitemSheet(); S.sheet.cat = el.dataset.v; rerender(); break;
     case 'picatnew': { syncPitemSheet(); const n = (prompt('Name the new group (e.g. Beach gear)') || '').trim().slice(0, 24); if (!n) break; S.sheet.cat = n; rerender(); break; }
     case 'dopitem': { syncPitemSheet(); const sh = S.sheet, col = sh.k === 'pack' ? 'packs' : 'packlists', o = col === 'packs' ? findPack(sh.id) : findList(sh.id); if (!o) break;
       const text = String(sh.text || '').trim(); if (!text) { toast('An item needs a name', ''); break; }
       const items = clone(o.items || []), cur = items[sh.i] || {}; const { power: _old, qty: _q, ...rest } = cur;
-      items[sh.i] = { ...rest, text, cat: sh.cat || 'Other', ...(String(sh.qty || '').trim() ? { qty: String(sh.qty).trim() } : {}), ...(col === 'packlists' ? (sh.power ? { power: sh.power } : {}) : (cur.power ? { power: cur.power } : {})) };
+      const { when: _w, ...rest2 } = rest;
+      items[sh.i] = { ...rest2, text, cat: sh.cat || 'Other', ...(String(sh.qty || '').trim() ? { qty: String(sh.qty).trim() } : {}), ...(col === 'packlists' ? (sh.power ? { power: sh.power } : {}) : (cur.power ? { power: cur.power } : {})), ...(col === 'packlists' ? (sh.when ? { when: sh.when } : {}) : (cur.when ? { when: cur.when } : {})) };
       S.sheet = null; await store.saveDoc(col, o.id, { items }); rerender(); toast('Item saved', text); break; }
     case 'pitemdelsheet': { const sh = S.sheet, col = sh.k === 'pack' ? 'packs' : 'packlists', o = col === 'packs' ? findPack(sh.id) : findList(sh.id); if (!o) break;
       const items = clone(o.items || []); items.splice(sh.i, 1); S.sheet = null; await store.saveDoc(col, o.id, { items }); rerender(); break; }
@@ -1452,14 +1474,16 @@ document.addEventListener('click', async ev => {
     case 'packreset': { const x = findPack(id); if (!x || !confirm('Untick everything on this list?')) break; await store.saveDoc('packs', id, { items: (x.items || []).map(i => ({ ...i, done: false })) }); break; }
     case 'packsave': { const x = findPack(id); if (!x) break;
       if (!confirm(`Save these ${(x.items || []).length} items as ${x.name}'s list for future trips?`)) break;
-      const strip = ({ text, cat, qty }) => ({ text, cat, ...(qty ? { qty } : {}) });
+      const strip = ({ text, cat, qty, when }) => ({ text, cat, ...(qty ? { qty } : {}), ...(when ? { when } : {}) });
+      // Items this trip left out (tags/power) stay on the saved list.
+      const leftOut = (key, kind) => (listFor(key, kind)?.items || []).filter(i => !itemFits(i, x.scope || { intl: true, weather: 'any' }, kind === 'camping' ? x.power : null) && !(x.items || []).some(t => t.text === i.text));
       const put = async (key, kind, name, items) => { const l = listFor(key, kind); if (l) await store.saveDoc('packlists', l.id, { items, packer: key === x.listKey ? x.packer : l.packer }); else await store.saveDoc('packlists', null, { listKey: key, kind, name, packer: x.packer, items }); };
       // Camping lists keep items for the other power type that weren't on this trip.
-      const keepOther = (key) => (listFor(key, 'camping')?.items || []).filter(i => i.power && i.power !== x.power);
+      const keepOther = (key) => leftOut(key, 'camping');
       const tagged = list => list.map(i => { const old = (listFor(x.listKey === 'camp' ? 'camp' : x.listKey, 'camping')?.items || []).find(o => o.text === i.text); return { ...strip(i), ...(old?.power ? { power: old.power } : {}) }; });
       if (x.listKey === 'camp') await put('camp', 'camping', 'Camping gear', [...tagged(x.items || []), ...keepOther('camp')]);
       else {
-        await put(x.listKey, 'travel', x.name, (x.items || []).filter(i => i.src !== 'camp').map(strip));
+        await put(x.listKey, 'travel', x.name, [...(x.items || []).filter(i => i.src !== 'camp').map(strip), ...leftOut(x.listKey, 'travel')]);
         if (x.kind === 'camping' && ((x.items || []).some(i => i.src === 'camp') || listFor(x.listKey, 'camping'))) await put(x.listKey, 'camping', (PEOPLE_ALL[x.listKey] || x.name) + ' · camp extras', [...tagged((x.items || []).filter(i => i.src === 'camp')), ...keepOther(x.listKey)]);
       }
       toast('Saved for next time', x.name); break; }

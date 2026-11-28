@@ -1,4 +1,4 @@
-# TaskForce v1.18
+# TaskForce v1.19
 
 Your home, sorted. A shared household app for Shaun and Lyndsey: to-dos and reminders (replacing the Household Chores list in Microsoft To Do), projects and hobbies, a family calendar, and trips with packing lists that Emma and Alex can tick off on their own phones.
 
@@ -105,6 +105,7 @@ Each update comes as a zip of only the changed files. Extract it, upload the fil
 | 1.16 | Packing list picker fixed; typing kept when the screen refreshes |
 | 1.17 | Edit packing items and groups (pencil), own groups, tidier add-item row and Trips switch |
 | 1.18 | No sideways scrolling with large text (Calendar header) |
+| 1.19 | Packing tags (Overseas only, Warm, Cold), "Not needed this trip", coloured + buttons |
 
 ## Files
 | File | What it is |
