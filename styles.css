@@ -272,3 +272,4 @@ input[type=date],input[type=time]{min-width:0;max-width:100%}
 .ptag.w-cold{background:#E3E8F3;color:#3C4C78}
 .skipbox{opacity:.6}
 .skipbox .chip{flex:none}
+#f-ra{min-width:160px}

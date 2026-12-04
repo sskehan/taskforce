@@ -93,6 +93,7 @@ export function nudge(s) {
 // Missed scheduled dates for an overdue job (fixed schedules list each one).
 export function missedDates(job, t, cap = 12) {
   if (!isOverdue(job, t)) return [];
+  if (job.once) return [job.nextDue];
   if (job.countFrom !== 'fixed') return [job.nextDue];
   const out = [];
   let d = job.nextDue;
@@ -106,6 +107,7 @@ export function missedDates(job, t, cap = 12) {
 // ---- Completing, skipping, extending ----
 // Next due date after the job is done (or skipped) on doneDate.
 export function nextDueAfter(job, doneDate) {
+  if (job.once) return null;
   if (job.countFrom === 'fixed') {
     let d = job.nextDue || doneDate;
     d = addInterval(d, job.every, job.unit);
@@ -136,7 +138,7 @@ export const REMIND_GAP = { never: null, daily: 1, '2d': 2, '3d': 3, weekly: 7 }
 
 // Should a reminder go out now? now = {date, hour}. job.notify = {due, last} from the last send.
 export function shouldNotify(job, now) {
-  if (!job.nextDue) return false;
+  if (!job.nextDue || job.completed) return false;
   const offset = REMIND_OFFSET[job.remindWhen ?? 'due'];
   if (offset === null || offset === undefined) return false;
   const start = addDays(job.nextDue, -offset);
@@ -184,6 +186,7 @@ export function intervalText(every, unit) {
   return `${every} ${unit}`;
 }
 export function repeatText(job) {
+  if (job.once) return 'One-off';
   const every = Number(job.every) || 1;
   let s = every === 1 ? UNIT_LY[job.unit] : `Every ${every} ${job.unit}`;
   if (job.onDay !== null && job.onDay !== undefined && job.onDay !== '') s += `, ${DAY_NAMES[job.onDay]}`;
@@ -274,7 +277,8 @@ export function spanHours(start, end) {
 }
 // Future dates a repeating job lands on, for the calendar (fixed: exact; done-based: expected).
 export function jobDatesBetween(job, from, to, cap = 60) {
-  if (!job.nextDue) return [];
+  if (!job.nextDue || job.completed) return [];
+  if (job.once) return job.nextDue >= from && job.nextDue <= to ? [job.nextDue] : [];
   const out = []; let d = job.nextDue, k = 0;
   while (d <= to && k++ < cap) { if (d >= from) out.push(d); d = addInterval(d, job.every, job.unit); }
   return out;

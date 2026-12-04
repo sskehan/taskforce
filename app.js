@@ -1,11 +1,11 @@
-import * as L from './logic.js?v=1.19';
-import { createStore, DEMO } from './store.js?v=1.19';
-import * as DBX from './dropbox.js?v=1.19';
+import * as L from './logic.js?v=1.20';
+import { createStore, DEMO } from './store.js?v=1.20';
+import * as DBX from './dropbox.js?v=1.20';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.19';
+export const VERSION = '1.20';
 const store = createStore();
-const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
+const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
 
 // ---------- icons ----------
@@ -72,7 +72,7 @@ const intervalDays = j => ({ days: 1, weeks: 7, months: 30.44, years: 365.25 }[j
 const mine = j => !j.assignee || j.assignee === 'either' || j.assignee === S.me?.key;
 const inMyDay = j => j.myDay && j.myDay[S.me?.key] === T();
 const byDue = (a, b) => (a.nextDue || '9999').localeCompare(b.nextDue || '9999') || a.name.localeCompare(b.name);
-const findJob = id => S.jobs.find(j => j.id === id);
+const findJob = id => S.jobs.find(j => j.id === id) || S.doneJobs.find(j => j.id === id);
 
 function badge(j, sm) {
   const c = cat(j.category);
@@ -183,6 +183,8 @@ function viewJobs() {
     return g.length ? `<div class="lab">${label} · ${g.length}</div><div class="list">${g.map(j => jobCard(j, t)).join('')}</div>` : '';
   }).join('') : `<div class="empty">${S.filter === 'myday' ? 'Nothing in My Day yet. Open a to-do and tap “Add to My Day”.' : 'Nothing here.'}</div>`}
   ${doneToday.length && S.filter === 'all' && !S.search ? `<div class="lab">Done today · ${doneToday.length}</div><div class="list">${doneToday.map(h => `<div class="card done" data-act="open" data-id="${h.jobId}" role="button" tabindex="0"><span class="tick on">${I.tick}</span><div class="ct"><div class="t" style="text-decoration:line-through;color:var(--gum-d)">${esc(h.jobName)}</div><div class="s" style="color:var(--gum-d)">${esc(person(h.by).name)}${h.nextDue ? ' · next ' + esc(L.niceDate(h.nextDue, t)) : ''}</div></div></div>`).join('')}</div>` : ''}
+  ${S.doneJobs.length && S.filter === 'all' && !S.search ? `<div class="lab">Completed one-offs · ${S.doneJobs.length} <button data-act="togdone">${S.showDone ? 'Hide' : 'Show'}</button></div>
+  ${S.showDone ? `<div class="list">${[...S.doneJobs].sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt))).map(j => `<div class="card done" data-act="open" data-id="${j.id}" role="button" tabindex="0"><span class="tick on" aria-hidden="true">${I.tick}</span><div class="ct"><div class="t">${esc(j.name)}</div><div class="s">Done ${esc(L.niceDate(j.completedAt || j.lastDone, t))}</div></div></div>`).join('')}</div>` : ''}` : ''}
   </div>${nav()}<button class="fab" data-act="go" data-to="#/new" aria-label="Add to-do">${I.plus}</button>`;
 }
 
@@ -254,7 +256,11 @@ function viewDetail(id) {
       <div class="btns"><button class="btn" data-act="complete" data-id="${j.id}" data-kind="replaced">Replaced</button><button class="btn alt" style="box-shadow:none" data-act="extend" data-id="${j.id}">Still good…</button></div>`;
   } else {
     head = `<div class="dtitle"><button class="tick" style="width:34px;height:34px;margin-top:2px" data-act="complete" data-id="${j.id}" data-kind="done" aria-label="Mark done">${I.tick}</button><div><h1>${esc(j.name)}</h1><div class="sub" style="margin-top:4px">${esc(c.name)} · ${esc(L.repeatText(j))}</div></div></div>
-      ${late ? `<div class="late"><div><div class="t">${-n} days late${missed.length > 1 ? ` · missed ${missed.slice(-3).map(d => L.shortDate(d, t)).join(', ')}` : ''}</div><div class="s">One to-do, not a pile of copies. Pick what happens next:</div></div>
+      ${j.completed ? `<div class="banner" style="background:var(--gum-l);color:var(--gum-d);display:flex;align-items:center;gap:10px"><span style="flex:1">✓ Completed ${esc(L.niceDate(j.completedAt || j.lastDone || t, t))}</span><button class="chip" data-act="restore" data-id="${j.id}">Restore</button></div>`
+      : j.once ? (late ? `<div class="late"><div><div class="t">${-n} days late</div><div class="s">A one-off. Once it's done it moves to Completed.</div></div>
+      <div class="btns"><button class="btn" data-act="complete" data-id="${j.id}" data-kind="done">Done today<small>one-off, won't repeat</small></button><button class="btn alt" style="box-shadow:none" data-act="doneon" data-id="${j.id}">Done another day</button></div></div>`
+        : `<div class="btns"><button class="btn" data-act="complete" data-id="${j.id}" data-kind="done">Mark done<small>one-off, won't repeat</small></button><button class="btn alt" style="box-shadow:none" data-act="doneon" data-id="${j.id}">Done another day</button></div>`)
+      : late ? `<div class="late"><div><div class="t">${-n} days late${missed.length > 1 ? ` · missed ${missed.slice(-3).map(d => L.shortDate(d, t)).join(', ')}` : ''}</div><div class="s">One to-do, not a pile of copies. Pick what happens next:</div></div>
       <div class="btns"><button class="btn" data-act="complete" data-id="${j.id}" data-kind="done">Done today<small>next ${esc(L.niceDate(next, t))}</small></button><button class="btn alt" style="box-shadow:inset 0 0 0 2px var(--late-d);color:#7A2406" data-act="complete" data-id="${j.id}" data-kind="skipped">Skip it<small>logged as skipped</small></button></div></div>`
       : `<div class="btns"><button class="btn" data-act="complete" data-id="${j.id}" data-kind="done">Mark done<small>next ${esc(L.niceDate(next, t))}</small></button><button class="btn alt" style="box-shadow:none" data-act="doneon" data-id="${j.id}">Done another day</button></div>`}`;
   }
@@ -304,6 +310,8 @@ function viewEdit(id, params) {
     S.editing._for = id || 'new';
   }
   const e = S.editing;
+  if (!e.mode) e.mode = e.once ? 'once' : 'repeat';
+  const once = e.type !== 'item' && e.mode === 'once';
   const opt = (v, label, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
   const segB = (field, v, label) => `<button type="button" class="${e[field] === v ? 'on' : ''}" data-act="seg" data-field="${field}" data-v="${v}">${esc(label)}</button>`;
   return `<div class="wrap"><form data-form="edit" data-id="${id || ''}" class="form" novalidate>
@@ -311,14 +319,16 @@ function viewEdit(id, params) {
   <div class="grp"><label for="f-name">Name</label><input id="f-name" class="field" name="name" value="${esc(e.name)}" required maxlength="80" placeholder="${e.type === 'item' ? 'e.g. CPAP hose' : 'e.g. Clean bathroom'}"><div class="err" id="name-err" hidden>Give it a name first</div></div>
   <div class="grp"><span class="l">Type</span><div class="seg">${segB('type', 'job', 'To-do')}${segB('type', 'item', 'Item to replace')}</div></div>
   <div class="grp"><label for="f-cat">Category</label><select id="f-cat" class="field" name="category">${cats().map(c => opt(c.id, c.name, e.category)).join('')}</select></div>
-  <div class="grp"><span class="l">${e.type === 'item' ? 'Suggested life' : 'Repeat every'}</span><div class="inline"><input class="field" style="width:80px;text-align:center;font-weight:700" type="number" min="1" max="99" name="every" value="${esc(e.every)}" aria-label="Number" data-recalc><select class="field" name="unit" aria-label="Unit" data-recalc>${['days', 'weeks', 'months', 'years'].map(u => opt(u, u, e.unit)).join('')}</select></div></div>
+  ${e.type !== 'item' ? `<div class="grp"><span class="l">How often</span><div class="seg">${segB('mode', 'repeat', 'Repeats')}${segB('mode', 'once', 'One-off')}</div></div>` : ''}
+  ${once ? `<div class="grp"><label for="f-due">Due date</label><input id="f-due" class="field" type="date" name="nextDue" value="${esc(e.nextDue || '')}"><span class="hint">Done once, then it moves to Completed. It won't come back.</span></div>` : `
+  <div class="grp"><span class="l">${e.type === 'item' ? 'Suggested life' : 'Repeat every'}</span><div class="inline"><input class="field" style="width:80px;text-align:center;font-weight:700" type="number" min="${e.type === 'item' ? 1 : 0}" max="99" name="every" value="${esc(e.every)}" aria-label="Number" data-recalc><select class="field" name="unit" aria-label="Unit" data-recalc>${['days', 'weeks', 'months', 'years'].map(u => opt(u, u, e.unit)).join('')}</select></div></div>
   <div class="grp box" style="padding:8px 12px;gap:0"><span class="l" style="padding-top:4px">Next due is counted from</span>
     <label class="radio"><input type="radio" name="countFrom" value="done" data-recalc ${e.countFrom !== 'fixed' ? 'checked' : ''}><span>When it’s done<br><span class="hint">Done late? The next date moves with you.</span></span></label>
     <label class="radio"><input type="radio" name="countFrom" value="fixed" data-recalc ${e.countFrom === 'fixed' ? 'checked' : ''}><span>Fixed schedule<br><span class="hint">Stays on its set dates, however late it’s done.</span></span></label></div>
   <div class="grp"><label for="f-day">On day</label><select id="f-day" class="field" name="onDay" data-recalc>${opt('', 'Any day', e.onDay ?? '')}${L.DAY_NAMES.map((d, i) => opt(i, d, e.onDay ?? '')).join('')}</select></div>
   <div class="inline"><div class="grp" style="flex:1"><label for="f-due">Next due</label><input id="f-due" class="field" type="date" name="nextDue" value="${esc(e.nextDue || '')}"></div>
   <div class="grp" style="flex:1"><label for="f-last">${e.type === 'item' ? 'Last replaced' : 'Last done'}</label><input id="f-last" class="field" type="date" name="lastDone" value="${esc(e.lastDone || '')}" data-recalc></div></div>
-  <div class="hint" id="due-hint" aria-live="polite" style="margin-top:-6px"></div>
+  <div class="hint" id="due-hint" aria-live="polite" style="margin-top:-6px"></div>`}
   <div class="grp"><label for="f-rw">Remind me</label><select id="f-rw" class="field" name="remindWhen">${opt('due', 'On the due day', e.remindWhen)}${opt('1d', '1 day before', e.remindWhen)}${opt('3d', '3 days before', e.remindWhen)}${opt('1w', '1 week before', e.remindWhen)}${opt('none', 'No reminder', e.remindWhen)}</select></div>
   <div class="inline"><div class="grp" style="flex:1"><label for="f-ra">If not done, remind again</label><select id="f-ra" class="field" name="remindAgain">${opt('never', 'Never', e.remindAgain)}${opt('daily', 'Daily', e.remindAgain)}${opt('2d', 'Every 2 days', e.remindAgain)}${opt('3d', 'Every 3 days', e.remindAgain)}${opt('weekly', 'Weekly', e.remindAgain)}</select></div>
   <div class="grp" style="width:120px"><label for="f-rt">At</label><input id="f-rt" class="field" type="time" step="3600" name="remindTime" value="${esc(e.remindTime || '18:00')}"></div></div>
@@ -331,8 +341,8 @@ function viewEdit(id, params) {
 
 // ---------- Dropbox backup (v1.08) ----------
 const DROPBOX_KEY = 'enijr7cppabdid5'; // TaskForce Dropbox app (not secret)
-const backupText = () => JSON.stringify({ app: 'TaskForce', version: VERSION, exported: nowIso(), jobs: S.jobs, history: S.history, projects: S.projects, events: S.events, goals: S.goals, packs: S.packs, packlists: S.packlists, settings: S.settings }, null, 1);
-const dataHash = () => { const x = { ...S.settings }; delete x.dropboxLast; const str = JSON.stringify([S.jobs, S.history, S.projects, S.events, S.goals, S.packs, S.packlists, x]); let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return String(h) + ':' + str.length; };
+const backupText = () => JSON.stringify({ app: 'TaskForce', version: VERSION, exported: nowIso(), jobs: [...S.jobs, ...S.doneJobs], history: S.history, projects: S.projects, events: S.events, goals: S.goals, packs: S.packs, packlists: S.packlists, settings: S.settings }, null, 1);
+const dataHash = () => { const x = { ...S.settings }; delete x.dropboxLast; const str = JSON.stringify([S.jobs, S.doneJobs, S.history, S.projects, S.events, S.goals, S.packs, S.packlists, x]); let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return String(h) + ':' + str.length; };
 let dbxTimer = null, dbxBusy = false;
 async function runBackup(manual) {
   if (dbxBusy || !DBX.status().connected || !S.loaded) return;
@@ -1154,7 +1164,7 @@ function sheetHtml() {
     return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Done on another day" data-stop>
     <div class="grab"></div><h2>${isItem(j) ? 'Replaced on…' : 'Done on…'}</h2>
     <input class="field" type="date" value="${d}" max="${t}" data-change="donedate" aria-label="Date">
-    <div class="preview">Next due: <b>${esc(L.niceDate(next, t))}</b></div>
+    <div class="preview">${j.once ? 'One-off: it moves to <b>Completed</b> and won’t repeat.' : `Next due: <b>${esc(L.niceDate(next, t))}</b>`}</div>
     <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dodoneon">Save</button></div></div></div>`;
   }
   if (sh.type === 'confirm') {
@@ -1281,6 +1291,15 @@ function confetti() {
 async function complete(j, kind, date) {
   const t = T(); date = date || t;
   const prev = clone(j);
+  if (j.once && kind !== 'skipped') {
+    const entry = { jobId: j.id, jobName: j.name, kind, date, at: nowIso(), by: S.me.key, nextDue: null, oneOff: true, late: j.nextDue && j.nextDue < date ? L.daysBetween(j.nextDue, date) : 0 };
+    if (j.steps?.length) entry.steps = `${j.steps.filter(s => s.done).length}/${j.steps.length}`;
+    const hid = await store.addHistory(entry);
+    await store.saveJob(j.id, { completed: true, completedAt: date, lastDone: date, myDay: {} });
+    confetti();
+    toast(`${['Nice one!', 'Sorted!', 'Ripper!', 'Done and dusted!'][Math.floor(Math.random() * 4)]} One-off done`, `${j.name} · moved to Completed`, async () => { await store.replaceJob(j.id, prev); await store.deleteHistory(hid); });
+    return;
+  }
   const next = L.nextDueAfter(j, date);
   const upd = { nextDue: next, steps: (j.steps || []).map(s => ({ ...s, done: false })), myDay: {} };
   if (kind !== 'skipped') upd.lastDone = date;
@@ -1351,6 +1370,8 @@ document.addEventListener('click', async ev => {
     case 'delete': S.sheet = { type: 'confirm', id }; rerender(); break;
     case 'dodelete': { const did = S.sheet.id; S.sheet = null; location.hash = '#/jobs'; await store.deleteJob(did); toast('Deleted', ''); break; }
     case 'closesheet': if (ev.target === el || el.tagName === 'BUTTON') { S.sheet = null; rerender(); } break;
+    case 'togdone': S.showDone = !S.showDone; rerender(); break;
+    case 'restore': { const jj = findJob(id); if (!jj) break; await store.saveJob(id, { completed: false, completedAt: null, nextDue: jj.nextDue && jj.nextDue >= T() ? jj.nextDue : T() }); toast('Restored', jj.name + ' is back on the list'); break; }
     case 'seg': {
       const f = el.dataset.field; syncForm(); S.editing[f] = el.dataset.v;
       if (f === 'type' && el.dataset.v === 'item' && !document.querySelector('[data-form=edit]').dataset.id) { S.editing.countFrom = 'done'; S.editing.unit = 'months'; S.editing.category = cats().some(c => c.id === 'cpap') ? 'cpap' : S.editing.category; if (!S.editing.lastDone) S.editing.lastDone = T(); }
@@ -1675,10 +1696,13 @@ document.addEventListener('submit', async ev => {
       remindWhen: e.remindWhen, remindAgain: e.remindAgain, remindTime: e.remindTime || '18:00', assignee: e.assignee || 'either', important: !!e.important, notes: e.notes || ''
     };
     job.nextDue = e.nextDue || (job.lastDone ? L.addInterval(job.lastDone, job.every, job.unit) : t);
+    // One-off: chosen in "How often", or 0 typed in "Repeat every".
+    job.once = e.type !== 'item' && (e.mode === 'once' || String(e.every).trim() === '0');
+    if (job.once) Object.assign(job, { every: 1, unit: 'weeks', countFrom: 'fixed', onDay: null, nextDue: e.nextDue || t });
     const id = f.dataset.id;
     // Safety net: repeat changed but the due date wasn't touched, on a job counted from when it's done.
     const orig = id ? findJob(id) : null;
-    if (orig && job.countFrom === 'done' && job.lastDone && job.nextDue === orig.nextDue &&
+    if (orig && !job.once && job.countFrom === 'done' && job.lastDone && job.nextDue === orig.nextDue &&
         (String(orig.every) !== String(job.every) || orig.unit !== job.unit || orig.countFrom !== job.countFrom || String(orig.onDay ?? '') !== String(job.onDay ?? '') || orig.lastDone !== job.lastDone)) {
       job.nextDue = L.nextDueAfter(job, job.lastDone);
     }
@@ -1708,7 +1732,7 @@ store.start(me => {
   S.loaded = false; let got = 0;
   const ready = () => { if (++got >= 2) { S.loaded = true; } render(); };
   let first = { jobs: true, hist: true };
-  unsubs.push(store.onJobs(list => { S.jobs = list; if (first.jobs) { first.jobs = false; ready(); } else { rerender(); scheduleBackup(); } }));
+  unsubs.push(store.onJobs(list => { S.jobs = list.filter(j => !j.completed); S.doneJobs = list.filter(j => j.completed); if (first.jobs) { first.jobs = false; ready(); } else { rerender(); scheduleBackup(); } }));
   unsubs.push(store.onHistory(list => { S.history = list; if (first.hist) { first.hist = false; ready(); } else { rerender(); scheduleBackup(); } }));
   unsubs.push(store.onCol('projects', list => { S.projects = list; if (S.loaded) { rerender(); scheduleBackup(); } }));
   unsubs.push(store.onCol('events', list => { S.events = list; if (S.loaded) { rerender(); scheduleBackup(); } }));
