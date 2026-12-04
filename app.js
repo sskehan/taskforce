@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.20';
-import { createStore, DEMO } from './store.js?v=1.20';
-import * as DBX from './dropbox.js?v=1.20';
+import * as L from './logic.js?v=1.21';
+import { createStore, DEMO } from './store.js?v=1.21';
+import * as DBX from './dropbox.js?v=1.21';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.20';
+export const VERSION = '1.21';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -330,8 +330,7 @@ function viewEdit(id, params) {
   <div class="grp" style="flex:1"><label for="f-last">${e.type === 'item' ? 'Last replaced' : 'Last done'}</label><input id="f-last" class="field" type="date" name="lastDone" value="${esc(e.lastDone || '')}" data-recalc></div></div>
   <div class="hint" id="due-hint" aria-live="polite" style="margin-top:-6px"></div>`}
   <div class="grp"><label for="f-rw">Remind me</label><select id="f-rw" class="field" name="remindWhen">${opt('due', 'On the due day', e.remindWhen)}${opt('1d', '1 day before', e.remindWhen)}${opt('3d', '3 days before', e.remindWhen)}${opt('1w', '1 week before', e.remindWhen)}${opt('none', 'No reminder', e.remindWhen)}</select></div>
-  <div class="inline"><div class="grp" style="flex:1"><label for="f-ra">If not done, remind again</label><select id="f-ra" class="field" name="remindAgain">${opt('never', 'Never', e.remindAgain)}${opt('daily', 'Daily', e.remindAgain)}${opt('2d', 'Every 2 days', e.remindAgain)}${opt('3d', 'Every 3 days', e.remindAgain)}${opt('weekly', 'Weekly', e.remindAgain)}</select></div>
-  <div class="grp" style="width:120px"><label for="f-rt">At</label><input id="f-rt" class="field" type="time" step="3600" name="remindTime" value="${esc(e.remindTime || '18:00')}"></div></div>
+  <div class="grp"><label for="f-ra">If not done, remind again</label><div class="pair"><select id="f-ra" class="field" name="remindAgain">${opt('never', 'Never', e.remindAgain)}${opt('daily', 'Daily', e.remindAgain)}${opt('2d', 'Every 2 days', e.remindAgain)}${opt('3d', 'Every 3 days', e.remindAgain)}${opt('weekly', 'Weekly', e.remindAgain)}</select><div class="pairat"><span>at</span><input id="f-rt" class="field" type="time" step="3600" name="remindTime" value="${esc(e.remindTime || '18:00')}" aria-label="Reminder time"></div></div></div>
   <div class="grp"><span class="l">Whose to-do</span><div class="seg">${store.people.map(p => segB('assignee', p.key, p.name)).join('')}${segB('assignee', 'either', 'Either')}</div><span class="hint">Reminders go to that person. “Either” reminds you both.</span></div>
   <label class="check"><input type="checkbox" name="important" ${e.important ? 'checked' : ''}> Important (star)</label>
   <div class="grp"><label for="f-notes">Notes</label><textarea id="f-notes" class="field" name="notes">${esc(e.notes || '')}</textarea></div>

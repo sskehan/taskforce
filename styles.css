@@ -272,4 +272,8 @@ input[type=date],input[type=time]{min-width:0;max-width:100%}
 .ptag.w-cold{background:#E3E8F3;color:#3C4C78}
 .skipbox{opacity:.6}
 .skipbox .chip{flex:none}
-#f-ra{min-width:160px}
+/* v1.20: remind-again row: dropdown and time side by side, same height */
+.pair{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px;align-items:center}
+.pair .field{width:100%;min-width:0}
+.pairat{display:flex;align-items:center;gap:6px;min-width:0}
+.pairat span{color:var(--muted);font-weight:700;flex:none}
