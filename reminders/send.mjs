@@ -118,7 +118,7 @@ for (const p of projects) {
   }
   if (Object.keys(upd).length) await db.collection('projects').doc(p.id).update(upd);
 }
-// Trips (v1.23): travel insurance missing, and flights tomorrow.
+// Trips (v1.23, bookings v1.24): travel insurance missing, and flights tomorrow.
 let tripSent = 0;
 if (now.hour >= defHour) for (const ev of events.filter(e => e.type === 'Holiday')) {
   const info = tripinfo.find(x => x.id === ev.id) || {}, keys = ev.visibility === 'private' && ev.owner ? [ev.owner] : everyone;
@@ -129,8 +129,10 @@ if (now.hour >= defHour) for (const ev of events.filter(e => e.type === 'Holiday
     upd.insNotified = now.date; tripSent++;
   }
   const tomorrow = addDays(now.date, 1), flown = { ...(info.flightNotified || {}) };
-  for (const l of info.legs || []) if (l.depDate === tomorrow && flown[l.id] !== now.date) {
-    await sendTo(keys, { title: `Flight tomorrow: ${[l.flightNo, l.from && l.to ? l.from + ' → ' + l.to : ''].filter(Boolean).join(' · ') || ev.title}`, body: `${l.depTime ? 'Departs ' + l.depTime + '. ' : ''}${(l.files || []).length ? 'Boarding pass saved in TaskForce.' : 'Add your boarding pass in TaskForce.'}`, hash: '#/trip/' + ev.id, tag: 'flight-' + l.id });
+  // v1.24: flights live in bookings (kind 'flight'); older trips may still have legs.
+  const flights = [...(info.bookings || []).filter(b => b.kind === 'flight').map(b => ({ id: b.id, flightNo: b.flightNo || b.name, from: b.from, to: b.to, depDate: b.start, depTime: b.startTime, files: b.files, bags: [b.checkedBag && b.checkedBag + ' checked', b.cabinBag && b.cabinBag + ' cabin'].filter(Boolean).join(', '), term: b.depTerminal })), ...(info.legs || [])];
+  for (const l of flights) if (l.depDate === tomorrow && flown[l.id] !== now.date) {
+    await sendTo(keys, { title: `Flight tomorrow: ${[l.flightNo, l.from && l.to ? l.from + ' → ' + l.to : ''].filter(Boolean).join(' · ') || ev.title}`, body: `${l.depTime ? 'Departs ' + l.depTime + (l.term ? ' from T' + l.term : '') + '. ' : ''}${l.bags ? 'Bags: ' + l.bags + '. ' : ''}${(l.files || []).length ? 'Tickets saved in TaskForce.' : 'Add your boarding pass in TaskForce.'}`, hash: '#/trip/' + ev.id, tag: 'flight-' + l.id });
     flown[l.id] = now.date; upd.flightNotified = flown; tripSent++;
   }
   if (Object.keys(upd).length) await db.collection('tripinfo').doc(ev.id).set(upd, { merge: true });

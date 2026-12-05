@@ -1,4 +1,4 @@
-# TaskForce v1.23
+# TaskForce v1.24
 
 Your home, sorted. A shared household app for Shaun and Lyndsey: to-dos and reminders (replacing the Household Chores list in Microsoft To Do), projects and hobbies, a family calendar, and trips with packing lists that Emma and Alex can tick off on their own phones.
 
@@ -110,6 +110,7 @@ Each update comes as a zip of only the changed files. Extract it, upload the fil
 | 1.21 | Tidier "remind again … at" row on the to-do form |
 | 1.22 | Longer steps (500 characters), tasks, ideas and items; tap a step to edit it |
 | 1.23 | Trips: flights with boarding passes, required travel insurance with certificate of currency, passports with the 6-month check and a linked "Renew passport" to-do |
+| 1.24 | Trip itinerary stage 1: tabs (Overview · Days · Bookings · Ideas · Pack); bookings for flights, car hire, stays, tickets, cruises, restaurants and transfers with cost in any currency plus ≈ AUD, status and attachments; baggage allowance per flight; day-by-day plan with "tonight" and day notes; read-only itinerary for Emma and Alex; visas / ESTA on the Passports page; import bookings from a code |
 
 ## Files
 | File | What it is |

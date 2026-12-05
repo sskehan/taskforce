@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.23';
-import { createStore, DEMO } from './store.js?v=1.23';
-import * as DBX from './dropbox.js?v=1.23';
+import * as L from './logic.js?v=1.24';
+import { createStore, DEMO } from './store.js?v=1.24';
+import * as DBX from './dropbox.js?v=1.24';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.23';
+export const VERSION = '1.24';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], tripinfo: [], passports: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -473,6 +473,7 @@ function viewTrips() {
 }
 
 function viewTrip(id) {
+  if (S.ttabFor !== id) { S.ttab = 'Overview'; S.ttabFor = id; }
   const e = findEv(id), t = T();
   if (!e || !canSee(e)) return `<div class="wrap"><div class="top"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button></div><div class="empty">That trip has been deleted.</div></div>${nav()}`;
   const tr = e.trip || {}, ideas = tr.ideas || [], f = S.ifilter || 'all', me = S.me.key;
@@ -489,19 +490,10 @@ function viewTrip(id) {
     <div><div class="sub" style="font-weight:700">${esc(tripDates(e, t))}</div><h1 class="hd" style="margin:2px 0 0;font-size:28px;line-height:1.08">${esc(e.title)}</h1></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(e, t))}</span>${e.visibility === 'private' ? '<span class="pill" style="background:#fff;color:var(--ink)">Just me</span>' : ''}${e.away ? '<span class="pill" style="background:#fff;color:var(--ink)">Reminders paused</span>' : ''}</div>
   </div>
-  <div class="box" style="margin-top:14px"><label class="row"><span class="rt" style="flex:0 0 auto">Where</span><input class="field" style="flex:1;margin-left:10px" value="${esc(tr.where || '')}" placeholder="e.g. Tokyo &amp; Kyoto" maxlength="60" data-change="twhere" data-id="${e.id}"></label>
-  <label class="row"><span class="rt" style="flex:0 0 auto">Budget</span><input class="field" style="flex:1;margin-left:10px" type="number" min="0" step="1" value="${budget || ''}" placeholder="$" data-change="tbudget" data-id="${e.id}"></label></div>
-  ${budget || cost ? `<div class="minis" style="margin-top:10px"><div class="mini"><b>${budget ? money(budget) : '–'}</b><span>Budget</span></div><div class="mini"><b>${money(cost)}</b><span>Ideas cost</span></div><div class="mini"><b style="color:${budget && cost > budget ? 'var(--late-d)' : 'var(--gum-d)'}">${budget ? money(Math.abs(budget - cost)) : '–'}</b><span>${budget && cost > budget ? 'Over' : 'Left'}</span></div></div>` : ''}
-
-  ${passportSection(e)}
-  ${insuranceSection(e)}
-  ${flightSection(e)}
-  ${ideasBoard('trip', e)}
-
-  <div class="lab">Notes</div>
-  <div class="box"><textarea class="notes" placeholder="Flights, bookings, things to remember" data-change="tnotes" data-id="${e.id}" aria-label="Trip notes">${esc(tr.notes || '')}</textarea></div>
-  ${tripPackSection(e)}
-  ${e.notes ? `<div class="hint" style="margin:8px 6px">Calendar note: ${esc(e.notes)}</div>` : ''}
+  <div class="seg tripseg" style="margin-top:12px">${['Overview', 'Days', 'Bookings', 'Ideas', 'Pack'].map(x => `<button class="${(S.ttab || 'Overview') === x ? 'on' : ''}" data-act="ttab" data-v="${x}">${x}</button>`).join('')}</div>
+  ${(S.ttab || 'Overview') === 'Overview' ? `<div class="box" style="margin-top:14px"><label class="row"><span class="rt" style="flex:0 0 auto">Where</span><input class="field" style="flex:1;margin-left:10px" value="${esc(tr.where || '')}" placeholder="e.g. Tokyo &amp; Kyoto" maxlength="60" data-change="twhere" data-id="${e.id}"></label>
+  <label class="row"><span class="rt" style="flex:0 0 auto">Budget</span><input class="field" style="flex:1;margin-left:10px" type="number" min="0" step="1" value="${budget || ''}" placeholder="$" data-change="tbudget" data-id="${e.id}"></label></div>` : ''}
+  ${tripTabs(e)}
   </div>${nav()}`;
 }
 
@@ -712,7 +704,7 @@ function viewPack(id) {
   <div class="box" style="margin-top:14px;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>${d} of ${n} packed</b>${n && d === n ? '<span class="pill p-ok">All packed 🎉</span>' : ''}</div><div class="hbar"><span style="width:${n ? Math.round(d / n * 100) : 0}%;background:var(--gum-d)"></span></div></div>
   ${packItems('pack', 'pack', x.id, x.items || [], true, x.listKey === 'camp')}
   <div class="btns" style="margin-top:14px"><button class="btn alt" style="box-shadow:none" data-act="packreset" data-id="${x.id}">Untick all</button><button class="btn" data-act="packsave" data-id="${x.id}">Save as my list</button></div>
-  ${S.me?.kid ? kidTripIdeas(e) : ''}
+  ${S.me?.kid ? kidItinerary(e) + kidTripIdeas(e) : ''}
   ${S.me?.kid ? '' : `<div class="grp" style="margin-top:12px"><label for="pk-p">Who packs this list</label><select id="pk-p" class="field" data-change="packer" data-k="pack" data-id="${x.id}">${Object.entries(PEOPLE_ALL).map(([k, v]) => `<option value="${k}" ${x.packer === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`}
   </div>${nav()}`;
 }
@@ -776,7 +768,7 @@ async function saveInfo(tid, patch) { await store.saveDoc('tripinfo', tid, patch
 const telLink = n => n ? `<a href="tel:${esc(String(n).replace(/[^\d+]/g, ''))}" class="tel">${I.bell ? '📞 ' : ''}${esc(n)}</a>` : '';
 const webLink = u => u ? `<a href="${esc(/^https?:/i.test(u) ? u : 'https://' + u)}" target="_blank" rel="noopener" class="tel">🌐 ${esc(u.replace(/^https?:\/\//i, '').slice(0, 40))}</a>` : '';
 const fileChips = (tid, list, forKey) => `<div class="filechips">${(list || []).map(f => `<span class="fchip"><button data-act="tfopen" data-fid="${f.id}" data-name="${esc(f.name)}">${f.type === 'application/pdf' ? '📄' : '🖼️'} ${esc(f.name.length > 22 ? f.name.slice(0, 20) + '…' : f.name)}</button><button class="fx" data-act="tfdel" data-id="${tid}" data-for="${forKey}" data-fid="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('')}
-  <label class="fchip add">📎 ${forKey === 'ins' ? 'Attach certificate of currency / policy' : forKey === 'pp' ? 'Add photo page' : 'Add boarding pass'}<input type="file" accept="image/*,application/pdf" data-change="tfile" data-id="${tid}" data-for="${forKey}" hidden></label></div>`;
+  <label class="fchip add">📎 ${forKey === 'ins' ? 'Attach certificate of currency / policy' : forKey === 'pp' ? 'Add photo page' : forKey.startsWith('bk:') ? 'Attach ticket / voucher' : 'Add boarding pass'}<input type="file" accept="image/*,application/pdf" data-change="tfile" data-id="${tid}" data-for="${forKey}" hidden></label></div>`;
 
 function flightSection(e) {
   const t = T(), legs = legsOf(e.id);
@@ -908,7 +900,8 @@ function passportSection(e) {
   <div class="box">${toggle}
   <div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><span class="hint">Who's travelling</span><div class="chips" style="flex-wrap:wrap;margin:0">${FAMILY.map(([k, n]) => `<button class="chip ${who.includes(k) ? 'on' : ''}" data-act="tripwho" data-id="${e.id}" data-k="${k}">${n}</button>`).join('')}</div></div>
   ${who.map(k => { const pp = ppOf(k), back = tripEnd(e), after = pp.expiry ? monthsBetween(back, pp.expiry) : null, bad = after == null || after < 6;
-    return `<div class="row"><div style="flex:1"><div class="rt">${esc(PEOPLE_ALL[k])}</div><div class="rs">${pp.expiry ? `Expires ${esc(L.niceDate(pp.expiry, t))}` : 'No passport details yet'}</div></div><span class="pill ${bad ? 'p-late' : 'p-ok'}">${after == null ? 'Add' : after < 0 ? 'Expired by then' : after < 6 ? '< 6 months' : 'OK'}</span></div>`; }).join('')}
+    return `<div class="row"><div style="flex:1"><div class="rt">${esc(PEOPLE_ALL[k])}</div><div class="rs">${pp.expiry ? `Expires ${esc(L.niceDate(pp.expiry, t))}` : 'No passport details yet'}</div>${permitRows(k, t, false)}</div><span class="pill ${bad ? 'p-late' : 'p-ok'}">${after == null ? 'Add' : after < 0 ? 'Expired by then' : after < 6 ? '< 6 months' : 'OK'}</span></div>`; }).join('')}
+  <div class="row"><div class="hint">🛃 Visas / ESTA: add them on the Passports page. Waivers don't apply to every country.</div></div>
   ${probs.length ? `<div class="row ppwarn"><div>⚠️ Many countries need at least 6 months left on a passport after you travel. Check before booking.<br>${probs.map(p => '• ' + esc(p.msg)).join('<br>')}</div></div>` : ''}
   </div>`;
 }
@@ -920,8 +913,27 @@ function viewPassports() {
   <div class="list">${FAMILY.map(([k, n]) => { const pp = ppOf(k), st = ppStatus(pp, t);
     return `<div class="card" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;align-items:center;gap:12px"><span class="badge c-slate">🛂</span><div class="ct"><div class="t">${esc(n)}</div><div class="s">${pp.number ? `No. ${esc(pp.number)}${pp.country ? ' · ' + esc(pp.country) : ''}` : 'Tap Edit to add details'}${pp.expiry ? ` · expires ${esc(L.niceDate(pp.expiry, t))}` : ''}</div></div><span class="pill p-${st.cls === 'ok' ? 'ok' : st.cls === 'bad' ? 'late' : 'soon'}">${esc(st.txt)}</span></div>
     ${ppTodo(k) ? `<button class="row pplink" data-act="go" data-to="#/job/${ppTodo(k).id}">🔁 To-do: ${esc(ppTodo(k).name)} · due ${esc(L.niceDate(ppTodo(k).nextDue, t))}</button>` : ''}
-    <div style="display:flex;gap:8px;align-items:flex-start">${fileChips('pp:' + k, pp.files, 'pp')}<button class="chip" style="margin-left:auto;flex:none" data-act="ppedit" data-k="${k}">Edit</button></div></div>`; }).join('')}</div>
+    ${permitRows(k, t, true)}
+    <div style="display:flex;gap:8px;align-items:flex-start">${fileChips('pp:' + k, pp.files, 'pp')}<div style="margin-left:auto;flex:none;display:flex;gap:6px"><button class="chip" data-act="permitedit" data-k="${k}">+ Visa / ESTA</button><button class="chip" data-act="ppedit" data-k="${k}">Edit</button></div></div></div>`; }).join('')}</div>
+  <div class="hint" style="margin:10px 6px">🛃 Visa waivers (ESTA, eTA, NZeTA and similar) don't apply to every country or every passport. Always check entry rules for each country on the trip.</div>
   </div>${nav()}`;
+}
+const PERMIT_TYPES = ['Visa', 'ESTA (USA)', 'eTA (Canada)', 'NZeTA', 'ETA', 'Arrival card', 'Other'];
+const permitTxt = (x, t) => `${x.type || 'Permit'}${x.country ? ' · ' + x.country : ''}${x.expiry ? ' · to ' + L.shortDate(x.expiry, t) : ''}`;
+function permitRows(k, t, edit) {
+  const list = ppOf(k).permits || [];
+  return list.map((x, i) => { const bad = x.expiry && x.expiry < t;
+    return edit ? `<button class="row pplink" data-act="permitedit" data-k="${k}" data-i="${i}">🛃 ${esc(permitTxt(x, t))}${bad ? ' <span class="pill p-late">Expired</span>' : ''}</button>`
+      : `<div class="rs">🛃 ${esc(permitTxt(x, t))}${bad ? ' · expired' : ''}</div>`; }).join('');
+}
+function permitSheet(sh) {
+  const x = sh.x;
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Visa or entry permit" data-stop><div class="grab"></div><h2>${esc(PEOPLE_ALL[sh.k])} · visa / entry permit</h2>
+  <div class="hint ppwarn" style="margin-top:6px;padding:10px 12px;border-radius:12px">Visa waivers like ESTA, eTA or NZeTA only apply to some countries and some passports. Check the official government site for each country you're going to.</div>
+  <div class="inline"><div class="grp"><label for="pm-type">Type</label><select id="pm-type" class="field">${PERMIT_TYPES.map(o => `<option ${x.type === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div><div class="grp"><label for="pm-country">Country</label><input id="pm-country" class="field" value="${esc(x.country || '')}" maxlength="30" placeholder="e.g. USA"></div></div>
+  <div class="inline"><div class="grp"><label for="pm-number">Number</label><input id="pm-number" class="field" value="${esc(x.number || '')}" maxlength="30" autocapitalize="characters"></div><div class="grp"><label for="pm-expiry">Valid until</label><input id="pm-expiry" class="field" type="date" value="${esc(x.expiry || '')}"></div></div>
+  <div class="grp"><label for="pm-notes">Notes</label><input id="pm-notes" class="field" value="${esc(x.notes || '')}" maxlength="120" placeholder="e.g. Multiple entry, 90 days per visit"></div>
+  <div class="btns">${sh.i != null ? '<button class="btn alt" data-act="permitdel" style="color:var(--late-d)">Delete</button>' : '<button class="btn alt" data-act="closesheet">Cancel</button>'}<button class="btn terra" style="flex:2" data-act="dopermitsave">Save</button></div></div></div>`;
 }
 function ppSheet(sh) {
   const p = sh.pp;
@@ -932,6 +944,180 @@ function ppSheet(sh) {
   <div class="grp"><label for="pp-notes">Notes</label><input id="pp-notes" class="field" value="${esc(p.notes || '')}" maxlength="120" placeholder="e.g. Name exactly as on passport"></div>
   <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="doppsave">Save</button></div></div></div>`;
 }
+
+// ---------- trip itinerary: bookings + day by day (v1.24) ----------
+const BK = {
+  flight: { ic: '✈️', label: 'Flight', name: 'Airline', start: 'Departs', end: 'Arrives', from: 'From', to: 'To' },
+  car: { ic: '🚗', label: 'Car hire', name: 'Company', start: 'Pick up', end: 'Drop off', from: 'Pick-up place', to: 'Drop-off place' },
+  stay: { ic: '🏨', label: 'Stay', name: 'Hotel / place', start: 'Check in', end: 'Check out', from: 'Address / area' },
+  tickets: { ic: '🎟️', label: 'Tickets', name: 'What', start: 'Date', end: 'Until (optional)', from: 'Where', qty: true },
+  cruise: { ic: '🚢', label: 'Cruise', name: 'Cruise line / ship', start: 'Departs', end: 'Returns', from: 'From port', to: 'To port' },
+  food: { ic: '🍽️', label: 'Restaurant', name: 'Restaurant', start: 'Booked for', from: 'Where' },
+  transfer: { ic: '🚆', label: 'Transfer', name: 'Company / service', start: 'Departs', end: 'Arrives', from: 'From', to: 'To' },
+  other: { ic: '📌', label: 'Other', name: 'What', start: 'Starts', end: 'Ends (optional)', from: 'Where' }
+};
+const BK_STATUS = { tobook: ['To book', 'p-late'], booked: ['Booked', 'p-soon'], deposit: ['Deposit paid', 'p-soon'], paid: ['Paid', 'p-ok'] };
+const CURRENCIES = ['AUD', 'USD', 'EUR', 'GBP', 'NZD', 'SGD', 'JPY', 'PHP', 'THB', 'IDR', 'CAD', 'Other'];
+const legToBk = l => ({ id: l.id, kind: 'flight', name: l.airline || '', flightNo: l.flightNo || '', from: l.from || '', to: l.to || '', start: l.depDate || '', startTime: l.depTime || '', end: l.arrDate || l.depDate || '', endTime: l.arrTime || '', ref: l.ref || '', notes: l.notes || '', files: l.files || [], status: 'booked', currency: 'AUD' });
+// Older trips kept flights as "legs"; they show here as bookings and are converted on the next save.
+const bookingsOf = tid => { const i = tinfo(tid); return [...(i.bookings || []), ...(i.legs || []).map(legToBk)]; };
+const bkSort = (a, b) => ((a.start || '9') + (a.startTime || '')).localeCompare((b.start || '9') + (b.startTime || ''));
+async function saveBookings(tid, list) { await saveInfo(tid, { bookings: list, legs: [] }); const e = findEv(tid); if (e) await syncKidItin(e); }
+const bkTitle = b => b.kind === 'flight' ? [b.name, b.flightNo].filter(Boolean).join(' ') + (b.from || b.to ? ` · ${b.from || '?'} → ${b.to || '?'}` : '') : (b.name || BK[b.kind]?.label || 'Booking') + (b.kind === 'tickets' && b.qty ? ` × ${b.qty}` : '');
+const fmtMoney = (n, cur) => { if (n == null || n === '' || isNaN(n)) return ''; const v = Number(n); const s = v.toLocaleString('en-AU', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); return cur === 'AUD' || !cur ? '$' + s : `${cur} ${s}`; };
+const bkAud = b => b.currency === 'AUD' || !b.currency ? Number(b.cost) || 0 : Number(b.aud) || 0;
+// Balance left in AUD: AUD bookings as entered; other currencies scaled by the ≈ AUD rate you gave for the full cost.
+const bkBalAud = b => { const bal = Number(b.balance) || 0; if (b.currency === 'AUD' || !b.currency) return bal; return Number(b.cost) && Number(b.aud) ? bal * Number(b.aud) / Number(b.cost) : 0; };
+const bkOwing = b => b.status === 'paid' || b.status === 'tobook' ? 0 : b.status === 'deposit' ? bkBalAud(b) : bkAud(b);
+const bkWhen = (b, t) => { const s = b.start ? L.shortDate(b.start, t) + (b.startTime ? ' ' + time12(b.startTime) : '') : 'No date';
+  const e = b.end && (b.end !== b.start || (b.endTime && b.endTime !== b.startTime)) ? ` → ${b.end !== b.start ? L.shortDate(b.end, t) + ' ' : ''}${b.endTime ? time12(b.endTime) : ''}` : '';
+  const nights = (b.kind === 'stay' || b.kind === 'cruise') && b.start && b.end && b.end > b.start ? ` · ${L.daysBetween(b.start, b.end)} night${L.daysBetween(b.start, b.end) > 1 ? 's' : ''}` : '';
+  return s + e + nights; };
+
+const bagTxt = b => [b.checkedBag && `${b.checkedBag} checked`, b.cabinBag && `${b.cabinBag} cabin`].filter(Boolean).join(' · ');
+function baggageSection(e) {
+  const fl = bookingsOf(e.id).filter(b => b.kind === 'flight').sort(bkSort);
+  if (!fl.length) return '';
+  return `<div class="lab">🧳 Baggage allowance</div><div class="box">${fl.map(b => `<div class="row"><div style="flex:1;min-width:0"><div class="rt" style="font-size:14px">${esc([b.flightNo || b.name, b.from && b.to ? b.from + ' → ' + b.to : ''].filter(Boolean).join(' · '))}</div><div class="rs">${b.start ? esc(L.shortDate(b.start, T())) + ' · ' : ''}${esc(b.cabinClass || '')}${b.pax ? ' · ' + esc(b.pax) : ''}</div></div><div class="bag">${b.checkedBag ? `<span>🧳 ${esc(b.checkedBag)}</span>` : ''}${b.cabinBag ? `<span>🎒 ${esc(b.cabinBag)}</span>` : ''}${!b.checkedBag && !b.cabinBag ? `<button class="chip" data-act="bkedit" data-id="${e.id}" data-bid="${b.id}">Add</button>` : ''}</div></div>`).join('')}
+  <div class="hint" style="padding:8px 14px 12px">Per person. 🧳 checked · 🎒 cabin. Check the airline site for size limits.</div></div>`;
+}
+
+function bookingsView(e) {
+  const t = T(), all = bookingsOf(e.id).sort(bkSort), f = S.bkview || 'date';
+  const total = all.reduce((a, b) => a + bkAud(b), 0), owing = all.reduce((a, b) => a + bkOwing(b), 0), toBook = all.filter(b => b.status === 'tobook').length;
+  const card = b => { const st = BK_STATUS[b.status || 'booked'];
+    return `<div class="bk"><button class="bkmain" data-act="bkedit" data-id="${e.id}" data-bid="${b.id}"><span class="bkic">${BK[b.kind]?.ic || '📌'}</span>
+      <div style="flex:1;min-width:0"><div class="rt">${esc(bkTitle(b))}</div><div class="rs">${esc(bkWhen(b, t))}</div>
+      ${b.from && b.kind !== 'flight' ? `<div class="rs">${esc(b.from)}${b.to ? ' → ' + esc(b.to) : ''}</div>` : ''}
+      ${b.kind === 'flight' && (b.cabinClass || bagTxt(b) || b.depTerminal) ? `<div class="rs">${esc([b.cabinClass, bagTxt(b), b.depTerminal && 'Terminal ' + b.depTerminal].filter(Boolean).join(' · '))}</div>` : ''}${b.pax ? `<div class="rs">👥 ${esc(b.pax)}</div>` : ''}
+      ${b.ref ? `<div class="rs">Ref ${esc(b.ref)}</div>` : ''}${b.notes ? `<div class="rs">${esc(b.notes)}</div>` : ''}</div>
+      <div class="bkr"><span class="pill ${st[1]}">${st[0]}</span>${b.cost ? `<span class="bkcost">${esc(fmtMoney(b.cost, b.currency))}</span>${b.currency && b.currency !== 'AUD' && b.aud ? `<span class="hint">≈ $${Number(b.aud).toLocaleString('en-AU')}</span>` : ''}` : ''}</div></button>
+      ${b.status === 'deposit' && (b.balance || b.balanceDue) ? `<div class="bkdue">Balance ${esc(fmtMoney(b.balance, b.currency))}${b.balanceDue ? ' due ' + esc(L.niceDate(b.balanceDue, t)) : ''}</div>` : ''}
+      ${fileChips(e.id, b.files, 'bk:' + b.id)}</div>`; };
+  let body;
+  if (!all.length) body = `<div class="empty">No bookings yet. Tap + to add flights, car hire, stays, tickets, cruises and more.</div>`;
+  else if (f === 'type') body = Object.keys(BK).map(k => { const l = all.filter(b => b.kind === k); return l.length ? `<div class="lab">${BK[k].ic} ${BK[k].label} <span>${l.length}</span></div><div class="box">${l.map(card).join('')}</div>` : ''; }).join('');
+  else if (f === 'unpaid') { const l = all.filter(b => b.status !== 'paid'); body = l.length ? `<div class="box" style="margin-top:8px">${l.map(card).join('')}</div>` : '<div class="empty">Everything is paid. 🎉</div>'; }
+  else body = `<div class="box" style="margin-top:8px">${all.map(card).join('')}</div>`;
+  return `<div class="minis" style="margin-top:12px"><div class="mini"><b>${all.length}</b><span>bookings</span></div><div class="mini"><b>${money(Math.round(total))}</b><span>≈ AUD total</span></div><div class="mini"><b style="color:${owing ? 'var(--late-d)' : 'var(--gum-d)'}">${money(Math.round(owing))}</b><span>still to pay${toBook ? ` · ${toBook} to book` : ''}</span></div></div>
+  <div class="seg" style="margin-top:10px">${[['date', 'By date'], ['type', 'By type'], ['unpaid', 'Unpaid']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="bkview" data-v="${k}">${l}</button>`).join('')}</div>
+  ${body}
+  ${baggageSection(e)}
+  <button class="chip" style="margin:12px 6px 0" data-act="bkimport" data-id="${e.id}">⤵ Import bookings</button>
+  <div class="hint" style="margin:10px 6px">Costs in other currencies: add the ≈ AUD amount when you book, so totals add up.</div>`;
+}
+
+// Build the day-by-day plan from bookings. Used for the Days tab, the kids' view and (later) the PDF.
+function buildDays(e, bookings, dayNotes = {}) {
+  const items = {}, nights = {}, push = (d, x) => { if (d) (items[d] = items[d] || []).push(x); };
+  for (const b of bookings) {
+    const ic = BK[b.kind]?.ic || '📌', name = b.name || BK[b.kind]?.label;
+    if (b.kind === 'flight') {
+      push(b.start, { time: b.startTime, ic, text: `${[b.flightNo || b.name].filter(Boolean).join(' ')} ${b.from || ''} → ${b.to || ''}`.trim(), sub: [b.depTerminal && 'T' + b.depTerminal, b.endTime && `Arrive ${time12(b.endTime)}${b.end && b.end !== b.start ? ' (' + L.shortDate(b.end, T()) + ')' : ''}`, bagTxt(b) && '🧳 ' + bagTxt(b)].filter(Boolean).join(' · '), bid: b.id });
+      if (b.end && b.end !== b.start) push(b.end, { time: b.endTime, ic: '🛬', text: `Arrive ${b.to || ''}`.trim(), sub: b.flightNo || '', bid: b.id });
+    } else if (b.kind === 'stay' || b.kind === 'cruise') {
+      push(b.start, { time: b.startTime, ic, text: `${b.kind === 'cruise' ? 'Board' : 'Check in'}: ${name}`, sub: b.from || '', bid: b.id });
+      if (b.end && b.end !== b.start) push(b.end, { time: b.endTime, ic, text: `${b.kind === 'cruise' ? 'Disembark' : 'Check out'}: ${name}`, sub: b.to || '', bid: b.id });
+      for (let d = b.start; b.end && d < b.end; d = L.addDays(d, 1)) nights[d] = b.kind === 'cruise' ? `On board · ${name}` : name;
+    } else if (b.kind === 'car' || b.kind === 'transfer') {
+      push(b.start, { time: b.startTime, ic, text: `${b.kind === 'car' ? 'Pick up' : ''} ${name}`.trim(), sub: [b.from, b.to].filter(Boolean).join(' → '), bid: b.id });
+      if (b.kind === 'car' && b.end && b.end !== b.start) push(b.end, { time: b.endTime, ic, text: `Return ${name}`, sub: b.to || b.from || '', bid: b.id });
+    } else {
+      for (let d = b.start; d && d <= (b.end && b.end > b.start ? b.end : b.start); d = L.addDays(d, 1)) push(d, { time: d === b.start ? b.startTime : '', ic, text: name + (b.kind === 'tickets' && b.end && b.end > b.start ? ` (day ${L.daysBetween(b.start, d) + 1})` : ''), sub: b.from || '', bid: b.id });
+    }
+  }
+  const dates = [e.date, tripEnd(e), ...Object.keys(items)].filter(Boolean).sort();
+  const first = dates[0], last = dates[dates.length - 1], out = [];
+  for (let d = first, n = 1; d <= last; d = L.addDays(d, 1), n++) out.push({ date: d, n: d >= e.date ? L.daysBetween(e.date, d) + 1 : 0, items: (items[d] || []).sort((a, b) => (a.time || '99').localeCompare(b.time || '99')), night: nights[d] || '', last: d >= tripEnd(e), plan: dayNotes[d] || '' });
+  return out;
+}
+function dayCard(day, e, opts = {}) {
+  const t = T(), today = day.date === t;
+  return `<div class="day ${today ? 'today' : ''}" id="day-${day.date}"><div class="dayh"><span>${day.n ? 'Day ' + day.n + ' · ' : ''}${esc(L.niceDate(day.date, t))}</span>${today ? '<span class="pill p-ok">Today</span>' : ''}</div>
+  ${day.items.map(x => `<div class="tl"><span class="tlt">${x.time ? esc(time12(x.time)) : ''}</span><span class="tli">${x.ic}</span><div style="flex:1;min-width:0"><div class="rt" style="font-size:14px">${esc(x.text)}</div>${x.sub ? `<div class="rs">${esc(x.sub)}</div>` : ''}</div></div>`).join('')}
+  ${day.plan ? `<div class="dplan">📝 ${esc(day.plan)}</div>` : ''}
+  ${!opts.kid ? `<button class="dplanbtn" data-act="dayplan" data-id="${e.id}" data-d="${day.date}">${day.plan ? 'Edit plan' : '+ Add a plan for this day'}</button>` : ''}
+  ${!day.last ? `<div class="night ${day.night ? '' : 'none'}">🌙 ${day.night ? 'Tonight: ' + esc(day.night) : 'No bed booked for tonight'}</div>` : ''}</div>`;
+}
+function daysView(e) {
+  const info = tinfo(e.id), days = buildDays(e, bookingsOf(e.id), info.dayNotes || {}), t = T();
+  const jump = days.length > 3 ? `<div class="chips daychips">${days.map(d => `<button class="chip ${d.date === t ? 'on' : ''}" data-act="dayjump" data-d="${d.date}">${d.n ? 'Day ' + d.n : L.shortDate(d.date, t)}</button>`).join('')}</div>` : '';
+  return `${jump}${days.map(d => dayCard(d, e)).join('')}<div class="hint" style="margin:10px 6px">Built from your bookings. Add flights, stays and tickets in Bookings and they appear here.</div>`;
+}
+// Kid-safe copy on the trip itself (no refs, costs or notes) so Emma and Alex can see the itinerary.
+async function syncKidItin(e) {
+  const info = tinfo(e.id), days = buildDays(e, bookingsOf(e.id), info.dayNotes || {});
+  const itin = days.map(d => ({ date: d.date, n: d.n, last: d.last, night: d.night, plan: d.plan, items: d.items.map(({ time, ic, text, sub }) => ({ time: time || '', ic, text, sub: sub || '' })) }));
+  await saveTrip(e, { itin });
+}
+function kidItinerary(e) {
+  const itin = e?.trip?.itin || [];
+  if (!itin.length) return '';
+  return `<div class="lab">Itinerary</div>${itin.map(d => dayCard(d, e, { kid: true })).join('')}`;
+}
+
+// Paste-in import (e.g. flights read from e-tickets). Takes JSON: a list of bookings, or {bookings:[…]}.
+function parseImport(txt) {
+  let d; try { d = JSON.parse(String(txt).trim().replace(/^TF:/, '')); } catch { return { err: "That doesn't look like an import code" }; }
+  const list = Array.isArray(d) ? d : d?.bookings;
+  if (!Array.isArray(list) || !list.length) return { err: 'No bookings found in it' };
+  const keep = ['kind', 'status', 'currency', 'cost', 'aud', 'balance', 'balanceDue', 'paidWith', 'notes', ...BK_FIELDS], dt = /^\d{4}-\d{2}-\d{2}$/, tm = /^\d{2}:\d{2}$/;
+  const out = [];
+  for (const x of list) {
+    if (!x || typeof x !== 'object' || !BK[x.kind]) return { err: 'Unknown booking type: ' + esc(String(x?.kind)) };
+    const b = {}; for (const k of keep) if (x[k] != null && x[k] !== '') b[k] = typeof x[k] === 'number' ? x[k] : String(x[k]).slice(0, 400);
+    for (const k of ['start', 'end', 'balanceDue']) if (b[k] && !dt.test(b[k])) return { err: 'Bad date: ' + esc(b[k]) };
+    for (const k of ['startTime', 'endTime']) if (b[k] && !tm.test(b[k])) return { err: 'Bad time: ' + esc(b[k]) };
+    for (const k of ['cost', 'aud', 'balance', 'qty']) if (b[k] != null) { b[k] = Number(b[k]); if (isNaN(b[k])) return { err: 'Bad number in ' + k }; }
+    if (!BK_STATUS[b.status]) b.status = 'booked';
+    if (!b.currency) b.currency = 'AUD';
+    out.push(b);
+  }
+  return { list: out };
+}
+const bkKey = b => [b.kind, (b.flightNo || b.name || '').toUpperCase().replace(/\s/g, ''), b.start || ''].join('|');
+
+function tripTabs(e) {
+  const tab = S.ttab || 'Overview', tr = e.trip || {}, budget = Number(tr.budget) || 0;
+  if (tab === 'Days') return daysView(e);
+  if (tab === 'Bookings') return bookingsView(e) + `<button class="fab" data-act="bkedit" data-id="${e.id}" aria-label="Add booking">${I.plus}</button>`;
+  if (tab === 'Ideas') return ideasBoard('trip', e);
+  if (tab === 'Pack') return baggageSection(e) + tripPackSection(e);
+  const booked = Math.round(bookingsOf(e.id).reduce((a, b) => a + bkAud(b), 0)), ideas = ideaCost(e), used = booked + ideas;
+  return `${budget || used ? `<div class="minis" style="margin-top:10px"><div class="mini"><b>${budget ? money(budget) : '–'}</b><span>Budget</span></div><div class="mini"><b>${money(used)}</b><span>Booked + ideas</span></div><div class="mini"><b style="color:${budget && used > budget ? 'var(--late-d)' : 'var(--gum-d)'}">${budget ? money(Math.abs(budget - used)) : '–'}</b><span>${budget && used > budget ? 'Over' : 'Left'}</span></div></div>
+  <div class="hint" style="margin:6px 6px 0">Booked ≈ AUD ${money(booked)} · Ideas ${money(ideas)}</div>` : ''}
+  ${passportSection(e)}
+  ${insuranceSection(e)}
+  <div class="lab">Notes</div>
+  <div class="box"><textarea class="notes" placeholder="Things to remember, tips, money plan…" data-change="tnotes" data-id="${e.id}" aria-label="Trip notes">${esc(tr.notes || '')}</textarea></div>
+  ${e.notes ? `<div class="hint" style="margin:8px 6px">Calendar note: ${esc(e.notes)}</div>` : ''}`;
+}
+
+function bkSheet(sh) {
+  const b = sh.b, K = BK[b.kind] || BK.other, f = (k, label, attrs = '', flex = 1) => `<div class="grp" style="flex:${flex}"><label for="bk-${k}">${label}</label><input id="bk-${k}" class="field" value="${esc(b[k] ?? '')}" ${attrs}></div>`;
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Booking" data-stop>
+  <div class="grab"></div><h2>${sh.bid ? 'Edit booking' : 'Add to itinerary'}</h2>
+  <div class="bktypes">${Object.entries(BK).map(([k, v]) => `<button type="button" class="${b.kind === k ? 'on' : ''}" data-act="bktype" data-v="${k}"><span>${v.ic}</span>${v.label}</button>`).join('')}</div>
+  <div class="inline">${f('name', K.name, 'maxlength="60"', 1.4)}${b.kind === 'flight' ? f('flightNo', 'Flight no.', 'maxlength="12" autocapitalize="characters"') : K.qty ? f('qty', 'How many', 'type="number" min="1" max="50"') : f('ref', 'Booking ref', 'maxlength="40" autocapitalize="characters"')}</div>
+  ${K.from ? `<div class="inline">${f('from', K.from, 'maxlength="60"')}${K.to ? f('to', K.to, 'maxlength="60"') : ''}</div>` : ''}
+  <div class="inline">${f('start', K.start, 'type="date"')}${f('startTime', 'Time', 'type="time"')}</div>
+  ${K.end ? `<div class="inline">${f('end', K.end, 'type="date"')}${f('endTime', 'Time', 'type="time"')}</div>` : ''}
+  ${b.kind === 'flight' ? `<div class="inline">${f('depTerminal', 'Dep. terminal', 'maxlength="6"')}${f('cabinClass', 'Class', 'maxlength="20" placeholder="Economy"')}</div>
+  <div class="lab" style="margin:6px 2px 0">🧳 Baggage allowance (per person)</div>
+  <div class="inline">${f('checkedBag', 'Checked', 'maxlength="20" placeholder="e.g. 25 kg"')}${f('cabinBag', 'Cabin', 'maxlength="20" placeholder="e.g. 7 kg"')}</div>
+  ${f('pax', 'Who', 'maxlength="80" placeholder="e.g. Everyone"')}` : ''}
+  ${b.kind === 'flight' || K.qty ? `<div class="inline">${f('ref', 'Booking ref', 'maxlength="40" autocapitalize="characters"')}</div>` : ''}
+  <div class="inline">${f('cost', 'Cost', 'type="number" min="0" step="0.01"')}<div class="grp" style="flex:.8"><label for="bk-currency">Currency</label><select id="bk-currency" class="field" data-change="bkcur">${CURRENCIES.map(c => `<option ${(b.currency || 'AUD') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+  ${(b.currency || 'AUD') !== 'AUD' ? f('aud', '≈ AUD', 'type="number" min="0" step="0.01"') : ''}</div>
+  <div class="seg">${Object.entries(BK_STATUS).map(([k, [l]]) => `<button type="button" class="${(b.status || 'booked') === k ? 'on' : ''}" data-act="bkstatus" data-v="${k}">${l.replace(' paid', '')}</button>`).join('')}</div>
+  ${b.status === 'deposit' ? `<div class="inline">${f('balance', 'Balance to pay', 'type="number" min="0" step="0.01"')}${f('balanceDue', 'Due by', 'type="date"')}</div>` : ''}
+  ${f('paidWith', 'Paid with', 'maxlength="40" placeholder="e.g. Bankwest card (not the number)"')}
+  <div class="grp"><label for="bk-notes">Notes</label><textarea id="bk-notes" class="field" maxlength="400" style="min-height:64px" placeholder="Parking, baggage fees, what's included…">${esc(b.notes || '')}</textarea></div>
+  <div class="hint">Add vouchers and e-tickets with 📎 on the booking once it's saved.</div>
+  <div class="btns">${sh.bid ? '<button class="btn alt" data-act="bkdel" style="color:var(--late-d)">Delete</button>' : '<button class="btn alt" data-act="closesheet">Cancel</button>'}<button class="btn terra" style="flex:2" data-act="dobksave">Save</button></div></div></div>`;
+}
+const BK_FIELDS = ['depTerminal', 'cabinClass', 'checkedBag', 'cabinBag', 'pax', 'name', 'flightNo', 'qty', 'ref', 'from', 'to', 'start', 'startTime', 'end', 'endTime', 'cost', 'aud', 'balance', 'balanceDue', 'paidWith', 'notes'];
+function syncBkSheet() { if (S.sheet?.type !== 'bk') return; for (const k of BK_FIELDS) { const el = document.getElementById('bk-' + k); if (el) S.sheet.b[k] = el.value.trim(); } const c = document.getElementById('bk-currency'); if (c) S.sheet.b.currency = c.value; }
 
 // ---------- hobbies (v1.05) ----------
 const HEX = { terra: '#C8553D', slate: '#3D5A6C', wattle: '#E9C46A', gum: '#6B8F47', ochre: '#A0703C', ink: '#1F2544' };
@@ -965,8 +1151,8 @@ function calEntries(from, to) {
       out.push({ date: d, kind: 'event', title: e.title, sub: `${e.type || 'Event'} · ${multi ? L.shortDate(o.date, t) + ' – ' + L.shortDate(o.end, t) : (e.allDay === false && e.start ? time12(e.start) + (e.end ? ' – ' + time12(e.end) : '') : 'All day')}${e.visibility === 'private' ? ' · just me' : ''}${e.away ? ' · away' : ''}`, color: '#3D5A6C', icon: evIcon(e), cls: 'c-slate', go: (isTrip(e) ? '#/trip/' : '#/event/') + e.id, sort: e.allDay === false && e.start ? e.start : '00', away: !!e.away });
     }
   }
-  for (const e of trips()) for (const l of tinfo(e.id).legs || []) if (l.depDate && l.depDate >= from && l.depDate <= to)
-    out.push({ date: l.depDate, kind: 'flight', title: `✈️ ${[l.flightNo, l.from && l.to ? l.from + ' → ' + l.to : ''].filter(Boolean).join(' · ') || 'Flight'}`, sub: `Flight${l.depTime ? ' · ' + time12(l.depTime) : ''} · ${e.title}`, color: '#3D5A6C', icon: 'trip', cls: 'c-slate', go: '#/trip/' + e.id, sort: l.depTime || '01' });
+  for (const e of trips()) for (const l of bookingsOf(e.id).filter(b => b.kind === 'flight')) if (l.start && l.start >= from && l.start <= to)
+    out.push({ date: l.start, kind: 'flight', title: `✈️ ${[l.flightNo || l.name, l.from && l.to ? l.from + ' → ' + l.to : ''].filter(Boolean).join(' · ') || 'Flight'}`, sub: `Flight${l.startTime ? ' · ' + time12(l.startTime) : ''} · ${e.title}`, color: '#3D5A6C', icon: 'trip', cls: 'c-slate', go: '#/trip/' + e.id, sort: l.startTime || '01' });
   for (const p of visibleProjects()) {
     const lk = pLook(p), hob = isHobby(p);
     for (const x of p.sessions || []) if (x.date >= from && x.date <= to) out.push({ date: x.date, kind: 'session', title: p.name, sub: `${hob ? lk.name : 'Project'} session · ${time12(x.start)} – ${time12(x.end)} (${L.hoursText(x.hours)})${x.note ? ' · ' + x.note : ''}`, color: hob ? HEX[lk.color] || '#3D5A6C' : '#E9C46A', icon: lk.icon || 'tool', cls: hob ? 'c-' + lk.color : 'c-wattle', go: '#/project/' + p.id, sort: x.start || '00' });
@@ -1251,6 +1437,14 @@ function sheetHtml() {
     <div class="preview">${h > 0 ? `<b>${esc(L.hoursText(h))}</b> on ${esc(L.niceDate(sh.date, t))}. Shows on the Calendar for both of you.` : 'End time needs to be after the start.'}${free.length ? ` Heads up: ${esc(free.map(k => person(k).name).join(' & '))} marked away that day.` : ''}</div>
     <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dosession" ${h > 0 ? '' : 'disabled'}>Book it</button></div></div></div>`;
   }
+  if (sh.type === 'bk') return bkSheet(sh);
+  if (sh.type === 'permit') return permitSheet(sh);
+  if (sh.type === 'bkimport') return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Import bookings" data-stop><div class="grab"></div><h2>Import bookings</h2>
+  <div class="hint" style="margin-top:4px;font-size:13px">Paste an import code (for example one Claude made from your e-tickets). Bookings already on this trip are skipped.</div>
+  <div class="grp"><textarea id="imp-t" class="field" style="min-height:140px;font-family:monospace;font-size:12px" placeholder='[{"kind":"flight", …}]'></textarea></div>
+  ${sh.err ? `<div class="hint" style="color:var(--late-d)">${sh.err}</div>` : ''}
+  <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dobkimport">Import</button></div></div></div>`;
+  if (sh.type === 'dayplan') { const e = findEv(sh.id); return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Day plan" data-stop><div class="grab"></div><div><h2>Plan for the day</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(e?.title || '')} · ${esc(L.niceDate(sh.d, T()))}</div></div><div class="grp"><textarea id="dp-t" class="field" maxlength="500" style="min-height:120px" placeholder="e.g. Rope drop, Space Mountain first, fireworks 9pm">${esc(sh.text || '')}</textarea></div><div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dodayplan">Save</button></div></div></div>`; }
   if (sh.type === 'leg') return legSheet(sh);
   if (sh.type === 'pp') return ppSheet(sh);
   if (sh.type === 'ins') return insSheet(sh);
@@ -1550,6 +1744,41 @@ document.addEventListener('click', async ev => {
       const rec = { number: g('number').toUpperCase(), country: g('country'), expiry: g('expiry') || null, notes: g('notes') };
       S.sheet = null; await store.saveDoc('passports', sh.k, rec); const tid = await syncPassportTodo(sh.k, rec); rerender();
       toast('Passport saved', rec.expiry ? `Renewal to-do due ${L.niceDate(L.addMonths(rec.expiry, -9) < T() ? T() : L.addMonths(rec.expiry, -9), T())}` : PEOPLE_ALL[sh.k]); break; }
+    case 'ttab': S.ttab = el.dataset.v; window.scrollTo(0, 0); rerender(); break;
+    case 'bkview': S.bkview = el.dataset.v; rerender(); break;
+    case 'bkedit': { const b = el.dataset.bid ? bookingsOf(id).find(x => x.id === el.dataset.bid) : null; const e0 = findEv(id);
+      S.sheet = { type: 'bk', id, bid: b?.id || '', b: b ? clone(b) : { kind: 'flight', status: 'booked', currency: 'AUD', start: e0?.date || '', end: '' } }; rerender(); break; }
+    case 'bktype': syncBkSheet(); S.sheet.b.kind = el.dataset.v; rerender(); break;
+    case 'bkstatus': syncBkSheet(); S.sheet.b.status = el.dataset.v; rerender(); break;
+    case 'dobksave': { syncBkSheet(); const sh = S.sheet, b = sh.b;
+      if (!b.name && !b.flightNo) { toast('Give it a name', BK[b.kind].name); break; }
+      if (b.end && b.start && b.end < b.start) { toast('The end date is before the start', ''); break; }
+      for (const k of ['cost', 'aud', 'balance', 'qty']) b[k] = b[k] === '' || b[k] == null ? null : Number(b[k]);
+      if ((b.kind === 'flight' || b.kind === 'transfer') && b.start && !b.end) b.end = b.start;
+      const list = bookingsOf(sh.id);
+      if (sh.bid) { const i = list.findIndex(x => x.id === sh.bid); list[i] = { ...list[i], ...b }; } else list.push({ ...b, id: Math.random().toString(36).slice(2, 10), files: [] });
+      S.sheet = null; await saveBookings(sh.id, list); rerender(); toast('Saved to itinerary', bkTitle(b)); break; }
+    case 'bkdel': { const sh = S.sheet; if (!confirm('Delete this booking and its attachments?')) break; const list = bookingsOf(sh.id), i = list.findIndex(x => x.id === sh.bid);
+      for (const f of list[i]?.files || []) await store.deleteDoc('tripfiles', f.id); list.splice(i, 1); S.sheet = null; await saveBookings(sh.id, list); rerender(); break; }
+    case 'dayplan': S.sheet = { type: 'dayplan', id, d: el.dataset.d, text: (tinfo(id).dayNotes || {})[el.dataset.d] || '' }; rerender(); setTimeout(() => document.getElementById('dp-t')?.focus(), 60); break;
+    case 'dodayplan': { const sh = S.sheet, v = String(document.getElementById('dp-t')?.value || '').trim(); const dn = { ...(tinfo(sh.id).dayNotes || {}) }; if (v) dn[sh.d] = v; else delete dn[sh.d];
+      S.sheet = null; await saveInfo(sh.id, { dayNotes: dn }); const e = findEv(sh.id); if (e) await syncKidItin(e); rerender(); break; }
+    case 'permitedit': { const k = el.dataset.k, i = el.dataset.i != null ? Number(el.dataset.i) : null; S.sheet = { type: 'permit', k, i, x: i != null ? clone((ppOf(k).permits || [])[i] || {}) : { type: 'Visa' } }; rerender(); break; }
+    case 'dopermitsave': { const sh = S.sheet, g = x => document.getElementById('pm-' + x)?.value.trim() || '';
+      const x = { type: g('type'), country: g('country'), number: g('number').toUpperCase(), expiry: g('expiry') || null, notes: g('notes') };
+      if (!x.country) { toast('Which country is it for?', ''); break; }
+      const list = clone(ppOf(sh.k).permits || []); if (sh.i != null) list[sh.i] = x; else list.push(x);
+      S.sheet = null; await store.saveDoc('passports', sh.k, { permits: list }); rerender(); toast('Saved', permitTxt(x, T())); break; }
+    case 'permitdel': { const sh = S.sheet; if (!confirm('Delete this visa / permit?')) break; const list = clone(ppOf(sh.k).permits || []); list.splice(sh.i, 1);
+      S.sheet = null; await store.saveDoc('passports', sh.k, { permits: list }); rerender(); break; }
+    case 'bkimport': S.sheet = { type: 'bkimport', id }; rerender(); break;
+    case 'dobkimport': { const sh = S.sheet, r = parseImport(document.getElementById('imp-t')?.value || '');
+      if (r.err) { S.sheet = { ...sh, err: r.err }; rerender(); break; }
+      const list = bookingsOf(sh.id), have = new Set(list.map(bkKey)); let n = 0;
+      for (const b of r.list) if (!have.has(bkKey(b))) { list.push({ ...b, id: Math.random().toString(36).slice(2, 10), files: [] }); have.add(bkKey(b)); n++; }
+      S.sheet = null; if (n) await saveBookings(sh.id, list); S.ttab = 'Bookings'; rerender();
+      toast(n ? `Imported ${n} booking${n > 1 ? 's' : ''}` : 'Nothing new to import', n < r.list.length ? `${r.list.length - n} already there` : ''); break; }
+    case 'dayjump': document.getElementById('day-' + el.dataset.d)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
     case 'legedit': { const l = el.dataset.lid ? (tinfo(id).legs || []).find(x => x.id === el.dataset.lid) : null; S.sheet = { type: 'leg', id, lid: l?.id || '', leg: l ? clone(l) : {} }; rerender(); break; }
     case 'dolegsave': { syncLegSheet(); const sh = S.sheet, legs = clone(tinfo(sh.id).legs || []); const l = sh.leg;
       if (!l.flightNo && !l.airline && !l.from) { toast('Add at least the airline or flight number', ''); break; }
@@ -1570,6 +1799,7 @@ document.addEventListener('click', async ev => {
     case 'tfdel': { if (!confirm('Remove this file?')) break; const info = el.dataset.for === 'pp' ? {} : tinfo(id), fk = el.dataset.for, fid = el.dataset.fid;
       if (fk === 'pp') { const k = id.slice(3); await store.saveDoc('passports', k, { files: (ppOf(k).files || []).filter(f => f.id !== fid) }); }
       else if (fk === 'ins') await saveInfo(id, { insurance: { ...(info.insurance || {}), files: (info.insurance?.files || []).filter(f => f.id !== fid) } });
+      else if (fk.startsWith('bk:')) { const list = bookingsOf(id), b = list.find(x => x.id === fk.slice(3)); if (b) b.files = (b.files || []).filter(f => f.id !== fid); await saveBookings(id, list); }
       else { const legs = clone(info.legs || []), l = legs.find(x => 'leg:' + x.id === fk); if (l) l.files = (l.files || []).filter(f => f.id !== fid); await saveInfo(id, { legs }); }
       await store.deleteDoc('tripfiles', fid); break; }
     case 'stepedit': { const jj = findJob(id), st = jj?.steps?.[+el.dataset.i]; if (!st) break; S.sheet = { type: 'stepedit', id, i: +el.dataset.i, text: st.text }; rerender(); setTimeout(() => { const ta = document.getElementById('st-t'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 60); break; }
@@ -1659,7 +1889,7 @@ document.addEventListener('click', async ev => {
       if (!evTypes().includes(n)) await store.saveSettings({ eventTypes: [...evTypes(), n] }); S.edEv.type = n; rerender(); break; }
     case 'evrange': syncEvForm(); S.edEv.range = el.dataset.v === '1'; if (S.edEv.range && (!S.edEv.endDate || S.edEv.endDate < S.edEv.date)) S.edEv.endDate = S.edEv.date; rerender(); break;
     case 'evvis': syncEvForm(); S.edEv.visibility = el.dataset.v; rerender(); break;
-    case 'evdelete': if (confirm('Delete this event?')) { for (const x of S.packs.filter(x => x.tripId === id)) await store.deleteDoc('packs', x.id); { const ti = tinfo(id); for (const f of [...(ti.insurance?.files || []), ...(ti.legs || []).flatMap(l => l.files || [])]) await store.deleteDoc('tripfiles', f.id); if (S.tripinfo.some(x => x.id === id)) await store.deleteDoc('tripinfo', id); } await store.deleteDoc('events', id); S.edEv = null; location.replace('#/calendar'); toast('Event deleted', ''); } break;
+    case 'evdelete': if (confirm('Delete this event?')) { for (const x of S.packs.filter(x => x.tripId === id)) await store.deleteDoc('packs', x.id); { const ti = tinfo(id); for (const f of [...(ti.insurance?.files || []), ...(ti.legs || []).flatMap(l => l.files || []), ...(ti.bookings || []).flatMap(b => b.files || [])]) await store.deleteDoc('tripfiles', f.id); if (S.tripinfo.some(x => x.id === id)) await store.deleteDoc('tripinfo', id); } await store.deleteDoc('events', id); S.edEv = null; location.replace('#/calendar'); toast('Event deleted', ''); } break;
     case 'newgoal': { const n = (prompt('Where would you love to go? (e.g. Japan)') || '').trim().slice(0, 60); if (!n) break;
       const gid = await store.saveDoc('goals', null, { name: n, status: 'dream', months: [], who: ['shaun', 'lyndsey'], scores: {}, ideas: [], visibility: 'shared', owner: S.me.key, createdBy: S.me.key, createdAt: nowIso() });
       location.hash = '#/goal/' + gid; break; }
@@ -1826,6 +2056,7 @@ document.addEventListener('change', async ev => {
     case 'packer': await store.saveDoc(el.dataset.k === 'pack' ? 'packs' : 'packlists', el.dataset.id, { packer: el.value }); toast('Saved', 'Packed by ' + packerName(el.value)); break;
     case 'gfield': { const k = el.dataset.k, num = ['days', 'cost', 'saved'].includes(k); let v = num ? (el.value === '' ? null : Number(el.value)) : el.value.trim();
       if (k === 'name' && !v) { toast('A goal needs a name', ''); rerender(); break; } await store.saveDoc('goals', el.dataset.id, { [k]: v }); break; }
+    case 'bkcur': syncBkSheet(); rerender(); break;
     case 'tfile': {
       const file = el.files?.[0]; el.value = ''; if (!file) break;
       const tid = el.dataset.id, fk = el.dataset.for, isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
@@ -1839,6 +2070,7 @@ document.addEventListener('change', async ev => {
       const info = fk === 'pp' ? {} : tinfo(tid);
       if (fk === 'pp') { const k = tid.slice(3), pp = ppOf(k); await store.saveDoc('passports', k, { files: [...(pp.files || []), { id: fid, ...meta }] }); toast('Attached', meta.name); break; }
       if (fk === 'ins') await saveInfo(tid, { insurance: { ...(info.insurance || {}), files: [...(info.insurance?.files || []), { id: fid, ...meta }] } });
+      else if (fk.startsWith('bk:')) { const list = bookingsOf(tid), b = list.find(x => x.id === fk.slice(3)); if (b) { b.files = [...(b.files || []), { id: fid, ...meta }]; await saveBookings(tid, list); } }
       else { const legs = clone(info.legs || []), l = legs.find(x => 'leg:' + x.id === fk); if (l) { l.files = [...(l.files || []), { id: fid, ...meta }]; await saveInfo(tid, { legs }); } }
       toast('Attached', meta.name); break;
     }
@@ -1892,6 +2124,7 @@ document.addEventListener('submit', async ev => {
     if (!id) nid = await store.saveDoc('events', null, { ...data, createdBy: S.me.key, createdAt: nowIso(), ...(fromGoal ? { goal: fromGoal.id, trip: { where: fromGoal.where || '', budget: Number(fromGoal.cost) || 0, ideas: clone(fromGoal.ideas || []), notes: fromGoal.notes || '' } } : {}) });
     if (fromGoal) await store.saveDoc('goals', fromGoal.id, { status: 'booked', tripId: nid });
     S.edEv = null;
+    if (data.type === 'Holiday' && id && S.tripinfo.some(x => x.id === id)) { const old = findEv(id); await syncKidItin({ ...(old || {}), ...data, id }); }
     if (data.type === 'Holiday') { location.replace('#/trip/' + nid); toast(id ? 'Trip saved' : 'Trip added', `${title} · ${L.niceDate(data.date, T())}`); return; } if (S.cal) { S.cal.sel = data.date; S.cal.month = data.date.slice(0, 7); } else S.cal = { month: data.date.slice(0, 7), sel: data.date, view: 'month' };
     location.replace('#/calendar'); toast(id ? 'Event saved' : 'Event added', `${title} · ${L.niceDate(data.date, T())}`);
   } else if (f.dataset.form === 'pitem') {
