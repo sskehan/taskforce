@@ -17,7 +17,7 @@ class DemoStore {
   constructor() {
     this.mode = 'demo';
     this.people = [{ key: 'shaun', name: 'Shaun' }, { key: 'lyndsey', name: 'Lyndsey' }];
-    this.subs = { jobs: [], history: [], settings: [], projects: [], events: [], goals: [], packs: [], packlists: [] };
+    this.subs = { jobs: [], history: [], settings: [], projects: [], events: [], goals: [], packs: [], packlists: [], tripinfo: [], passports: [] };
     this.load();
   }
   load() {
@@ -30,13 +30,13 @@ class DemoStore {
       this.persist();
     }
   }
-  ensure() { for (const c of ['projects', 'events', 'goals', 'packs', 'packlists']) this.db[c] = this.db[c] || {}; }
+  ensure() { for (const c of ['projects', 'events', 'goals', 'packs', 'packlists', 'tripinfo', 'tripfiles', 'passports']) this.db[c] = this.db[c] || {}; }
   persist() { try { localStorage.setItem('tf-demo', JSON.stringify(this.db)); } catch (e) { console.warn(e); } }
   emit() {
     this.ensure();
     this.subs.projects.forEach(cb => cb(Object.values(this.db.projects)));
     this.subs.events.forEach(cb => cb(Object.values(this.db.events)));
-    for (const c of ['goals', 'packs', 'packlists']) (this.subs[c] || []).forEach(cb => cb(Object.values(this.db[c])));
+    for (const c of ['goals', 'packs', 'packlists', 'tripinfo', 'passports']) (this.subs[c] || []).forEach(cb => cb(Object.values(this.db[c])));
     const jobs = Object.values(this.db.jobs);
     const hist = Object.values(this.db.history).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
     this.subs.jobs.forEach(cb => cb(jobs));
@@ -72,6 +72,7 @@ class DemoStore {
   async deleteHistory(id) { delete this.db.history[id]; this.persist(); this.emit(); }
   onCol(col, cb) { return this.sub(col, cb); }
   async saveDoc(col, id, data) { this.ensure(); id = id || uid(); this.db[col][id] = { ...(this.db[col][id] || {}), ...clean(data), id }; this.persist(); this.emit(); return id; }
+  async getOne(col, id) { this.ensure(); const d = this.db[col][id]; return d ? { ...d } : null; }
   async replaceDoc(col, id, data) { this.ensure(); this.db[col][id] = { ...clean(data), id }; this.persist(); this.emit(); }
   async deleteDoc(col, id) { this.ensure(); delete this.db[col][id]; this.persist(); this.emit(); }
   async saveSettings(s) { this.db.settings = { ...this.db.settings, ...clean(s) }; this.persist(); this.emit(); }
@@ -80,7 +81,7 @@ class DemoStore {
     for (const j of data.jobs || []) { const id = j.id || uid(); this.db.jobs[id] = { ...j, id }; }
     for (const h of data.history || []) { const id = h.id || uid(); this.db.history[id] = { ...h, id }; }
     this.ensure();
-    const more = ['projects', 'events', 'goals', 'packs', 'packlists'];
+    const more = ['projects', 'events', 'goals', 'packs', 'packlists', 'tripinfo', 'passports'];
     if (replace) for (const c of more) this.db[c] = {};
     for (const c of more) for (const x of data[c] || []) { const id = x.id || uid(); this.db[c][id] = { ...x, id }; }
     if (data.settings) this.db.settings = { ...this.db.settings, ...data.settings };
@@ -152,6 +153,11 @@ class FireStore {
     const { collection, onSnapshot, query, where } = this.fs;
     return onSnapshot(query(collection(this.db, col), where(field, '==', value)), snap => cb(snap.docs.map(d => ({ ...d.data(), id: d.id }))), e => console.error(e));
   }
+  async getOne(col, id) {
+    const { doc, getDoc } = this.fs;
+    const d = await getDoc(doc(this.db, col, id));
+    return d.exists() ? { ...d.data(), id } : null;
+  }
   onOne(col, id, cb) {
     const { doc, onSnapshot } = this.fs;
     return onSnapshot(doc(this.db, col, id), d => cb(d.exists() ? { ...d.data(), id } : null), e => { console.warn(e); cb(null); });
@@ -179,7 +185,7 @@ class FireStore {
   async importAll(data, replace) {
     const { doc, setDoc, collection, writeBatch, getDocs } = this.fs;
     if (replace) {
-      for (const c of ['jobs', 'history', 'projects', 'events', 'goals', 'packs', 'packlists']) {
+      for (const c of ['jobs', 'history', 'projects', 'events', 'goals', 'packs', 'packlists', 'tripinfo', 'passports']) {
         const snap = await getDocs(collection(this.db, c));
         for (let i = 0; i < snap.docs.length; i += 400) {
           const b = writeBatch(this.db); snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit();
@@ -200,6 +206,8 @@ class FireStore {
     await put('goals', data.goals || []);
     await put('packs', data.packs || []);
     await put('packlists', data.packlists || []);
+    await put('tripinfo', data.tripinfo || []);
+    await put('passports', data.passports || []);
     if (data.settings) await setDoc(doc(this.db, 'settings', 'app'), clean(data.settings), { merge: true });
   }
   async loadStarter() {

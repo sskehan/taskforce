@@ -1,11 +1,11 @@
-import * as L from './logic.js?v=1.21';
-import { createStore, DEMO } from './store.js?v=1.21';
-import * as DBX from './dropbox.js?v=1.21';
+import * as L from './logic.js?v=1.23';
+import { createStore, DEMO } from './store.js?v=1.23';
+import * as DBX from './dropbox.js?v=1.23';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.21';
+export const VERSION = '1.23';
 const store = createStore();
-const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
+const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], tripinfo: [], passports: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
 
 // ---------- icons ----------
@@ -107,7 +107,7 @@ function ring(pct, size, color, track, label, sub) {
   <text x="50%" y="${sub ? '50%' : '55%'}" text-anchor="middle" font-family="Bricolage Grotesque,sans-serif" font-weight="800" font-size="${size * 0.24}" fill="currentColor">${esc(label)}</text>
   ${sub ? `<text x="50%" y="${size * 0.68}" text-anchor="middle" font-family="DM Sans,sans-serif" font-weight="700" font-size="${size * 0.1}" fill="currentColor" opacity=".8">${esc(sub)}</text>` : ''}</svg>`;
 }
-const NAV = [['home', 'home', 'Home', ['home', 'settings']], ['jobs', 'jobs', 'To Do', ['jobs', 'items', 'history', 'job', 'edit', 'new']], ['projects', 'proj', 'Projects', ['projects', 'project', 'pedit', 'pnew']], ['trips', 'trip', 'Trips', ['trips', 'trip', 'goal', 'pack', 'plist']], ['calendar', 'cal', 'Calendar', ['calendar', 'event']]];
+const NAV = [['home', 'home', 'Home', ['home', 'settings']], ['jobs', 'jobs', 'To Do', ['jobs', 'items', 'history', 'job', 'edit', 'new']], ['projects', 'proj', 'Projects', ['projects', 'project', 'pedit', 'pnew']], ['trips', 'trip', 'Trips', ['trips', 'trip', 'goal', 'pack', 'plist', 'passports']], ['calendar', 'cal', 'Calendar', ['calendar', 'event']]];
 const nav = () => { if (S.me?.kid) return ''; const v = route().parts[0] || 'home'; return `<nav class="nav" aria-label="Main">${NAV.map(([r, icon, label, owns]) => `<button class="${owns.includes(v) ? 'on' : ''}" data-act="go" data-to="#/${r}">${I[icon]}${label}</button>`).join('')}</nav>`; };
 const jobsSeg = cur => `<div class="seg" style="margin:0 0 10px" role="tablist">${[['jobs', 'To Do', S.jobs.length], ['items', 'Items', S.jobs.filter(isItem).length], ['history', 'History', '']].map(([k, l, n]) => `<button class="${cur === k ? 'on' : ''}" role="tab" aria-selected="${cur === k}" data-act="go" data-to="#/${k}">${l}${n !== '' ? ' ' + n : ''}</button>`).join('')}</div>`;
 const avatars = () => `<button class="avs" data-act="go" data-to="#/settings" aria-label="Settings" style="border:0;background:none;padding:0">${store.people.map(p => `<span class="av ${p.key}">${esc(p.name[0])}</span>`).join('')}</button>`;
@@ -276,8 +276,8 @@ function viewDetail(id) {
   ${isItem(j) ? `<div class="minis" style="margin-top:14px"><div class="mini"><b>${esc(L.intervalText(j.every, j.unit).replace(' months', ' m').replace(' month', ' m'))}</b><span>Normal life</span></div><div class="mini"><b style="color:var(--gum-d)">${avg ? esc(L.spanText(avg)) : '–'}</b><span>Your average</span></div><div class="mini"><b>${hist.filter(h => h.kind === 'replaced').length + (j.lastDone ? 1 : 0)}</b><span>Logged</span></div></div>` : ''}
   ${isItem(j) && !late ? `<div style="margin-top:8px"><button class="btn ghost" style="min-height:40px;font-size:13px" data-act="doneon" data-id="${j.id}">Replaced on another day…</button></div>` : ''}
   ${!isItem(j) || (j.steps && j.steps.length) ? `<div class="lab">Steps${j.steps?.length ? ` · ${j.steps.filter(s => s.done).length}/${j.steps.length}` : ''}</div>
-  <div class="box">${(j.steps || []).map((s, i) => `<div class="step ${s.done ? 'on' : ''}"><button class="cb ${s.done ? 'on' : ''}" data-act="step" data-id="${j.id}" data-i="${i}" aria-label="Tick step">${I.tick}</button><span>${esc(s.text)}</span><button class="x" data-act="delstep" data-id="${j.id}" data-i="${i}" aria-label="Remove step">×</button></div>`).join('')}
-  <form class="addstep" data-form="step" data-id="${j.id}"><input name="text" placeholder="Add step" aria-label="Add step" maxlength="120"><button class="iconbtn" aria-label="Add step" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>` : ''}
+  <div class="box">${(j.steps || []).map((s, i) => `<div class="step ${s.done ? 'on' : ''}"><button class="cb ${s.done ? 'on' : ''}" data-act="step" data-id="${j.id}" data-i="${i}" aria-label="Tick step">${I.tick}</button><button class="tasktxt" data-act="stepedit" data-id="${j.id}" data-i="${i}"><span>${esc(s.text)}</span></button><button class="pen" data-act="stepedit" data-id="${j.id}" data-i="${i}" aria-label="Edit step">${I.edit}</button></div>`).join('')}
+  <form class="addstep" data-form="step" data-id="${j.id}"><input name="text" placeholder="Add step" aria-label="Add step" maxlength="500"><button class="iconbtn" aria-label="Add step" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>` : ''}
   <div class="lab"></div>
   <div class="box">
     <button class="row" data-act="myday" data-id="${j.id}">${I.sun.replace('<svg', '<svg class="ri"')}<span class="rt" style="${inMyDay(j) ? 'color:var(--gum-d);font-weight:700' : ''}">${inMyDay(j) ? 'Added to My Day' : 'Add to My Day'}</span>${inMyDay(j) ? '<span class="end">×</span>' : ''}</button>
@@ -340,8 +340,8 @@ function viewEdit(id, params) {
 
 // ---------- Dropbox backup (v1.08) ----------
 const DROPBOX_KEY = 'enijr7cppabdid5'; // TaskForce Dropbox app (not secret)
-const backupText = () => JSON.stringify({ app: 'TaskForce', version: VERSION, exported: nowIso(), jobs: [...S.jobs, ...S.doneJobs], history: S.history, projects: S.projects, events: S.events, goals: S.goals, packs: S.packs, packlists: S.packlists, settings: S.settings }, null, 1);
-const dataHash = () => { const x = { ...S.settings }; delete x.dropboxLast; const str = JSON.stringify([S.jobs, S.doneJobs, S.history, S.projects, S.events, S.goals, S.packs, S.packlists, x]); let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return String(h) + ':' + str.length; };
+const backupText = () => JSON.stringify({ app: 'TaskForce', version: VERSION, exported: nowIso(), jobs: [...S.jobs, ...S.doneJobs], history: S.history, projects: S.projects, events: S.events, goals: S.goals, packs: S.packs, packlists: S.packlists, tripinfo: S.tripinfo, passports: S.passports, settings: S.settings }, null, 1);
+const dataHash = () => { const x = { ...S.settings }; delete x.dropboxLast; const str = JSON.stringify([S.jobs, S.doneJobs, S.history, S.projects, S.events, S.goals, S.packs, S.packlists, S.tripinfo, S.passports, x]); let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return String(h) + ':' + str.length; };
 let dbxTimer = null, dbxBusy = false;
 async function runBackup(manual) {
   if (dbxBusy || !DBX.status().connected || !S.loaded) return;
@@ -449,6 +449,8 @@ function tripCard(e, t) {
   return `<button class="card" data-act="go" data-to="#/trip/${e.id}" style="flex-direction:column;align-items:stretch;gap:8px">
     <div style="display:flex;gap:12px;align-items:center"><span class="badge c-slate">${I.trip}</span><div class="ct"><div class="t">${esc(e.title)}${e.visibility === 'private' ? ' <span class="hint">· just me</span>' : ''}</div><div class="s">${esc(e.trip?.where ? e.trip.where + ' · ' : '')}${esc(tripDates(e, t))}</div></div>
     <span class="pill ${live ? 'p-ok' : t > tripEnd(e) ? '' : 'p-soon'}" style="${t > tripEnd(e) ? 'background:#E3E5EE;color:var(--ink)' : ''}">${esc(tripWhen(e, t))}</span></div>
+    ${tripEnd(e) >= t && insMissing(e) ? '<div class="inswarn">⚠️ No travel insurance added</div>' : ''}
+    ${tripEnd(e) >= t && ppProblems(e).length ? `<div class="inswarn">⚠️ Passport check: ${esc(ppProblems(e).map(p => PEOPLE_ALL[p.k]).join(', '))}</div>` : ''}
     ${ideas.length ? `<div class="hint">${ideas.length} idea${ideas.length > 1 ? 's' : ''}${ideas.some(x => x.done) ? ` · ${ideas.filter(x => x.done).length} done` : ''}${ideaCost(e) ? ' · ' + money(ideaCost(e)) + ' estimated' : ''}</div>` : ''}</button>`;
 }
 
@@ -491,6 +493,9 @@ function viewTrip(id) {
   <label class="row"><span class="rt" style="flex:0 0 auto">Budget</span><input class="field" style="flex:1;margin-left:10px" type="number" min="0" step="1" value="${budget || ''}" placeholder="$" data-change="tbudget" data-id="${e.id}"></label></div>
   ${budget || cost ? `<div class="minis" style="margin-top:10px"><div class="mini"><b>${budget ? money(budget) : '–'}</b><span>Budget</span></div><div class="mini"><b>${money(cost)}</b><span>Ideas cost</span></div><div class="mini"><b style="color:${budget && cost > budget ? 'var(--late-d)' : 'var(--gum-d)'}">${budget ? money(Math.abs(budget - cost)) : '–'}</b><span>${budget && cost > budget ? 'Over' : 'Left'}</span></div></div>` : ''}
 
+  ${passportSection(e)}
+  ${insuranceSection(e)}
+  ${flightSection(e)}
   ${ideasBoard('trip', e)}
 
   <div class="lab">Notes</div>
@@ -523,7 +528,7 @@ function ideasBoard(h, o) {
   return `<div class="lab">Ideas <span>tap 👍 if you're keen</span></div>
   ${ideas.length ? `<div class="chips">${chip('all', 'All')}${IDEA_KINDS.map(([k, l]) => chip(k, l)).join('')}</div>` : ''}
   <div class="box">${shown.map(row).join('') || (ideas.length ? '<div class="empty" style="padding:14px">None in this group yet.</div>' : '')}
-  <form class="addstep" data-form="idea" ${dh} style="flex-wrap:wrap"><input name="text" placeholder="${h === 'goal' ? 'Add an idea, e.g. Cherry blossom season' : 'Add an idea, e.g. Fushimi Inari at sunrise'}" aria-label="Idea" maxlength="100" style="flex-basis:100%"><select name="kind" class="field" aria-label="Type" style="flex:1;min-height:42px">${IDEA_KINDS.map(([k, l]) => `<option value="${k}" ${k === (f === 'all' ? 'do' : f) ? 'selected' : ''}>${l}</option>`).join('')}</select><input name="cost" type="number" min="0" step="1" placeholder="$" aria-label="Cost" style="flex:0 0 76px"><button class="iconbtn" aria-label="Add idea" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>`;
+  <form class="addstep" data-form="idea" ${dh} style="flex-wrap:wrap"><input name="text" placeholder="${h === 'goal' ? 'Add an idea, e.g. Cherry blossom season' : 'Add an idea, e.g. Fushimi Inari at sunrise'}" aria-label="Idea" maxlength="200" style="flex-basis:100%"><select name="kind" class="field" aria-label="Type" style="flex:1;min-height:42px">${IDEA_KINDS.map(([k, l]) => `<option value="${k}" ${k === (f === 'all' ? 'do' : f) ? 'selected' : ''}>${l}</option>`).join('')}</select><input name="cost" type="number" min="0" step="1" placeholder="$" aria-label="Cost" style="flex:0 0 76px"><button class="iconbtn" aria-label="Add idea" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>`;
 }
 
 // ---------- goals (v1.12) ----------
@@ -664,7 +669,7 @@ function packItems(host, kind, id, items, checkable, camp) {
       <button class="pen" data-act="pitemedit" ${dk} data-i="${x.i}" aria-label="Edit ${esc(x.text)}">${I.edit}</button></div>`).join('')}</div>`).join('')
     + (skipped.length ? `<div class="lab">Not needed this trip <span>${skipped.length}</span></div><div class="box skipbox">${skipped.map(x => `<div class="step"><span class="dot"></span><span style="flex:1">${esc(x.text)}</span><button class="chip" data-act="pskip" ${dk} data-i="${x.i}">Bring back</button></div>`).join('')}</div>` : '')
     + `<div class="lab">Add item</div><div class="box"><form class="addstep addgrid" data-form="pitem" ${dk}>
-      <input name="text" placeholder="e.g. Beach towel" aria-label="Item" maxlength="60" class="ag-text">
+      <input name="text" placeholder="e.g. Beach towel" aria-label="Item" maxlength="120" class="ag-text">
       <select name="cat" class="field ag-sel" aria-label="Group">${cats.map(c => `<option ${c === (cats.includes(S.lastCat) ? S.lastCat : cats[camp ? 0 : 1]) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <input name="qty" placeholder="Qty" aria-label="Quantity" maxlength="6" class="ag-qty">
       <button class="iconbtn ag-add" aria-label="Add item" style="box-shadow:none;background:var(--soft)">${I.plus}</button>
@@ -760,6 +765,174 @@ function startKid(me) {
   render();
 }
 
+// ---------- trip flights, insurance and documents (v1.23) ----------
+// Kept in their own "tripinfo" collection (adults only), so the kids' logins never see
+// booking references or policy numbers. Boarding passes / policy PDFs live in "tripfiles".
+const INS_TYPES = { card: 'Credit card complimentary', paid: 'Paid policy', none: 'Not needed for this trip' };
+const tinfo = tid => S.tripinfo.find(x => x.id === tid) || { id: tid };
+const legsOf = tid => [...(tinfo(tid).legs || [])].sort((a, b) => ((a.depDate || '') + (a.depTime || '')).localeCompare((b.depDate || '') + (b.depTime || '')));
+const insMissing = e => !tinfo(e.id).insurance?.type;
+async function saveInfo(tid, patch) { await store.saveDoc('tripinfo', tid, patch); }
+const telLink = n => n ? `<a href="tel:${esc(String(n).replace(/[^\d+]/g, ''))}" class="tel">${I.bell ? '📞 ' : ''}${esc(n)}</a>` : '';
+const webLink = u => u ? `<a href="${esc(/^https?:/i.test(u) ? u : 'https://' + u)}" target="_blank" rel="noopener" class="tel">🌐 ${esc(u.replace(/^https?:\/\//i, '').slice(0, 40))}</a>` : '';
+const fileChips = (tid, list, forKey) => `<div class="filechips">${(list || []).map(f => `<span class="fchip"><button data-act="tfopen" data-fid="${f.id}" data-name="${esc(f.name)}">${f.type === 'application/pdf' ? '📄' : '🖼️'} ${esc(f.name.length > 22 ? f.name.slice(0, 20) + '…' : f.name)}</button><button class="fx" data-act="tfdel" data-id="${tid}" data-for="${forKey}" data-fid="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('')}
+  <label class="fchip add">📎 ${forKey === 'ins' ? 'Attach certificate of currency / policy' : forKey === 'pp' ? 'Add photo page' : 'Add boarding pass'}<input type="file" accept="image/*,application/pdf" data-change="tfile" data-id="${tid}" data-for="${forKey}" hidden></label></div>`;
+
+function flightSection(e) {
+  const t = T(), legs = legsOf(e.id);
+  const row = l => { const arrNext = l.arrDate && l.depDate && l.arrDate !== l.depDate;
+    return `<div class="leg"><button class="legmain" data-act="legedit" data-id="${e.id}" data-lid="${l.id}">
+      <div class="rt">✈️ ${esc([l.airline, l.flightNo].filter(Boolean).join(' ') || 'Flight')}${l.from || l.to ? ` · ${esc(l.from || '?')} → ${esc(l.to || '?')}` : ''}</div>
+      <div class="rs">${l.depDate ? esc(L.niceDate(l.depDate, t)) : 'Date not set'}${l.depTime ? ' · ' + esc(time12(l.depTime)) : ''}${l.arrTime ? ` → ${esc(time12(l.arrTime))}${arrNext ? ` (${esc(L.shortDate(l.arrDate, t))})` : ''}` : ''}</div>
+      ${l.ref || l.notes ? `<div class="rs">${esc([l.ref ? 'Ref ' + l.ref : '', l.notes].filter(Boolean).join(' · '))}</div>` : ''}</button>
+      ${fileChips(e.id, l.files, 'leg:' + l.id)}</div>`; };
+  return `<div class="lab">Flights ${legs.length ? `<span>${legs.length}</span>` : ''}</div>
+  <div class="box">${legs.map(row).join('')}<button class="row" data-act="legedit" data-id="${e.id}" style="color:var(--terra-d);font-weight:700">+ Add flight</button></div>`;
+}
+
+function insuranceSection(e) {
+  const ins = tinfo(e.id).insurance || {};
+  if (!ins.type) return `<div class="lab">Travel insurance <span class="req">required</span></div>
+  <div class="box insmissing"><div class="row" style="flex-direction:column;align-items:stretch;gap:10px"><div class="rt">⚠️ No travel insurance added yet</div><div class="rs">Add how you're covered and the emergency number, so it's on hand if something goes wrong.</div>
+  <div class="chips" style="flex-wrap:wrap;margin:0"><button class="chip" data-act="insedit" data-id="${e.id}" data-v="card">💳 Credit card cover</button><button class="chip" data-act="insedit" data-id="${e.id}" data-v="paid">🧾 Paid policy</button><button class="chip" data-act="insnone" data-id="${e.id}">Not needed</button></div></div></div>`;
+  if (ins.type === 'none') return `<div class="lab">Travel insurance</div><div class="box"><div class="row"><div style="flex:1"><div class="rt">Not needed for this trip</div>${ins.notes ? `<div class="rs">${esc(ins.notes)}</div>` : ''}</div><button class="chip" data-act="insedit" data-id="${e.id}" data-v="card">Add cover</button></div></div>`;
+  const who = (ins.who || []).map(k => PEOPLE_ALL[k]).filter(Boolean).join(', ');
+  return `<div class="lab">Travel insurance <button data-act="insedit" data-id="${e.id}">Edit</button></div>
+  <div class="box"><div class="row" style="flex-direction:column;align-items:stretch;gap:6px">
+    <div class="rt">${ins.type === 'card' ? '💳' : '🧾'} ${esc(INS_TYPES[ins.type])}</div>
+    <div class="rs">${esc([ins.insurer, ins.type === 'card' ? ins.card : '', ins.policy ? (ins.type === 'card' ? 'Cert/ref ' : 'Policy ') + ins.policy : ''].filter(Boolean).join(' · ') || 'Add the insurer and policy details')}</div>
+    ${ins.emergency ? `<div><span class="hint">Emergency assistance (24/7)</span><br>${telLink(ins.emergency)}</div>` : '<div class="rs" style="color:var(--late-d)">Add the emergency assistance number</div>'}
+    ${ins.claims ? `<div><span class="hint">Claims</span><br>${/@/.test(ins.claims) ? `<a class="tel" href="mailto:${esc(ins.claims)}">✉️ ${esc(ins.claims)}</a>` : telLink(ins.claims)}</div>` : ''}
+    ${ins.website ? `<div>${webLink(ins.website)}</div>` : ''}
+    ${who ? `<div class="rs">Covers: ${esc(who)}</div>` : ''}
+    ${ins.cost ? `<div class="rs">Cost ${money(ins.cost)}</div>` : ''}
+    ${ins.notes ? `<div class="rs">${esc(ins.notes)}</div>` : ''}
+    ${fileChips(e.id, ins.files, 'ins')}
+  </div></div>`;
+}
+
+function legSheet(sh) {
+  const l = sh.leg;
+  const f = (k, label, attrs = '') => `<div class="grp" style="flex:1"><label for="lg-${k}">${label}</label><input id="lg-${k}" class="field" value="${esc(l[k] || '')}" ${attrs}></div>`;
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Flight" data-stop>
+  <div class="grab"></div><h2>${sh.lid ? 'Edit flight' : 'Add flight'}</h2>
+  <div class="inline">${f('airline', 'Airline', 'maxlength="40" placeholder="e.g. Qantas"')}${f('flightNo', 'Flight no.', 'maxlength="12" placeholder="e.g. QF1" autocapitalize="characters"')}</div>
+  <div class="inline">${f('from', 'From', 'maxlength="30" placeholder="e.g. SYD"')}${f('to', 'To', 'maxlength="30" placeholder="e.g. SIN"')}</div>
+  <div class="inline">${f('depDate', 'Departs', 'type="date"')}${f('depTime', 'Time', 'type="time"')}</div>
+  <div class="inline">${f('arrDate', 'Arrives', 'type="date"')}${f('arrTime', 'Time', 'type="time"')}</div>
+  <div class="inline">${f('ref', 'Booking ref', 'maxlength="20" autocapitalize="characters"')}</div>
+  <div class="grp"><label for="lg-notes">Notes</label><textarea id="lg-notes" class="field" maxlength="300" style="min-height:70px" placeholder="Seats, baggage, terminal…">${esc(l.notes || '')}</textarea></div>
+  <div class="hint">Add boarding passes from the flight on the trip page (📎).</div>
+  <div class="btns">${sh.lid ? '<button class="btn alt" data-act="legdel" style="color:var(--late-d)">Delete</button>' : '<button class="btn alt" data-act="closesheet">Cancel</button>'}<button class="btn terra" style="flex:2" data-act="dolegsave">Save</button></div></div></div>`;
+}
+function syncLegSheet() { if (S.sheet?.type !== 'leg') return; for (const k of ['airline', 'flightNo', 'from', 'to', 'depDate', 'depTime', 'arrDate', 'arrTime', 'ref', 'notes']) { const el = document.getElementById('lg-' + k); if (el) S.sheet.leg[k] = el.value.trim(); } }
+
+function insSheet(sh) {
+  const i = sh.ins, card = i.type === 'card';
+  const f = (k, label, attrs = '') => `<div class="grp"><label for="in-${k}">${label}</label><input id="in-${k}" class="field" value="${esc(i[k] ?? '')}" ${attrs}></div>`;
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Travel insurance" data-stop>
+  <div class="grab"></div><h2>Travel insurance</h2>
+  <div class="seg"><button class="${card ? 'on' : ''}" data-act="instype" data-v="card">💳 Credit card</button><button class="${i.type === 'paid' ? 'on' : ''}" data-act="instype" data-v="paid">🧾 Paid policy</button></div>
+  ${card ? f('card', 'Which card', 'maxlength="40" placeholder="e.g. ANZ Black Visa (not the card number)"') : ''}
+  ${f('insurer', 'Insurer', `maxlength="50" placeholder="${card ? 'e.g. Allianz (card cover)' : 'e.g. Cover-More'}"`)}
+  ${f('policy', card ? 'Certificate / reference no.' : 'Policy number', 'maxlength="40"')}
+  ${f('emergency', 'Emergency assistance phone (24/7)', 'type="tel" maxlength="30" placeholder="+61 2 …"')}
+  ${f('claims', 'Claims phone or email', 'maxlength="60"')}
+  ${f('website', 'Website', 'maxlength="100" autocapitalize="off" placeholder="e.g. allianz.com.au"')}
+  ${!card ? f('cost', 'Cost ($)', 'type="number" min="0" step="1"') : ''}
+  <div class="grp"><span class="l">Who's covered</span><div class="chips" style="flex-wrap:wrap">${FAMILY.map(([k, n]) => `<button type="button" class="chip ${(i.who || []).includes(k) ? 'on' : ''}" data-act="inswho" data-k="${k}">${n}</button>`).join('')}</div></div>
+  <div class="grp"><label for="in-notes">${card ? 'Conditions' : 'Notes'}</label><textarea id="in-notes" class="field" maxlength="400" style="min-height:70px" placeholder="${card ? 'e.g. Flights must be paid on the card; activate cover online before leaving' : 'Excess, what’s covered…'}">${esc(i.notes || '')}</textarea></div>
+  <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="doinssave">Save</button></div></div></div>`;
+}
+function syncInsSheet() { if (S.sheet?.type !== 'ins') return; for (const k of ['card', 'insurer', 'policy', 'emergency', 'claims', 'website', 'cost', 'notes']) { const el = document.getElementById('in-' + k); if (el) S.sheet.ins[k] = el.value.trim(); } }
+
+async function readFileAsDataURL(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }); }
+async function openTripFile(fid, name) {
+  try {
+    const f = await store.getOne('tripfiles', fid); if (!f?.data) throw new Error('File not found');
+    if ((f.type || '').startsWith('image/')) {
+      // Full-screen viewer inside the app: handy for showing a boarding pass at the gate.
+      const v = document.createElement('div'); v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', f.name || 'File');
+      v.innerHTML = `<img src="${f.data}" alt="${esc(f.name || '')}"><button class="vclose" aria-label="Close">×</button><a class="vsave" href="${f.data}" download="${esc(f.name || 'file.jpg')}">Save</a>`;
+      v.addEventListener('click', ev => { if (!ev.target.closest('.vsave')) v.remove(); });
+      document.body.appendChild(v); return;
+    }
+    // PDFs: hand to the phone's PDF viewer.
+    const bin = atob(f.data.split(',')[1]), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([arr], { type: f.type || 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.download = name || f.name || 'file.pdf'; document.body.appendChild(a); a.click(); a.remove();
+    toast('Opening…', 'If it doesn’t open, check your downloads');
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } catch (err) { toast('Couldn’t open the file', err.message); }
+}
+
+// ---------- passports (v1.23) ----------
+const ppOf = k => S.passports.find(x => x.id === k) || { id: k };
+const monthsBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / (864e5 * 30.44);
+const ppStatus = (pp, t) => { if (!pp.expiry) return { cls: 'warn', txt: 'No details' }; const m = monthsBetween(t, pp.expiry);
+  return m < 0 ? { cls: 'bad', txt: 'Expired' } : m < 6 ? { cls: 'bad', txt: `Expires in ${Math.max(1, Math.round(m))} mth` } : m < 9 ? { cls: 'warn', txt: `Expires in ${Math.round(m)} mths` } : { cls: 'ok', txt: `Valid to ${L.shortDate(pp.expiry, t)}` }; };
+const SL_KEYS = { sl: ['shaun', 'lyndsey'], brooke: ['brooke'], emma: ['emma'], alex: ['alex'] };
+const isOverseas = e => { const i = tinfo(e.id); return i.overseas != null ? !!i.overseas : tripPacks(e.id).some(x => x.scope?.intl); };
+const travellers = e => { const i = tinfo(e.id); if (i.who?.length) return i.who; const fromPacks = [...new Set(tripPacks(e.id).flatMap(x => SL_KEYS[x.listKey] || []))]; return fromPacks.length ? fromPacks : ['shaun', 'lyndsey']; };
+// Problems for a trip: missing passport, or it expires within 6 months after the return date.
+const ppProblems = e => { if (!isOverseas(e)) return []; const back = tripEnd(e);
+  return travellers(e).map(k => { const pp = ppOf(k), n = PEOPLE_ALL[k];
+    if (!pp.expiry) return { k, msg: `${n}: no passport details` };
+    const after = monthsBetween(back, pp.expiry);
+    if (after < 6) return { k, msg: `${n}: passport expires ${L.niceDate(pp.expiry, T())}${after < 0 ? ', before you get back' : ', less than 6 months after you get back'}` };
+    return null; }).filter(Boolean); };
+
+// A passport with an expiry gets a linked one-off to-do: "Renew X's passport", due 9 months before
+// it expires (time to apply, and still clear of the 6-month rule). Renewing updates or replaces it.
+const ppTodo = k => S.jobs.find(j => j.passportFor === k);
+async function syncPassportTodo(k, pp) {
+  if (!pp.expiry) return null;
+  const t = T(), dueRaw = L.addMonths(pp.expiry, -9), due = dueRaw < t ? t : dueRaw, name = `Renew ${PEOPLE_ALL[k]}'s passport`;
+  const cur = ppTodo(k);
+  if (cur) { if (cur.nextDue !== due || cur.ppExpiry !== pp.expiry) await store.saveJob(cur.id, { nextDue: due, ppExpiry: pp.expiry, name, notify: null }); return cur.id; }
+  const done = S.doneJobs.find(j => j.passportFor === k && j.ppExpiry === pp.expiry);
+  if (done) return done.id; // already renewed for this expiry
+  return store.saveJob(null, { name, type: 'job', category: 'house', once: true, every: 1, unit: 'weeks', countFrom: 'fixed', onDay: null, nextDue: due, lastDone: null,
+    remindWhen: '1w', remindAgain: '3d', remindTime: S.settings.defaultTime || '18:00', assignee: 'either', important: true, passportFor: k, ppExpiry: pp.expiry,
+    notes: `Passport expires ${L.niceDate(pp.expiry, t)}. Many countries need 6 months left on it when you travel.`,
+    steps: ['Start the renewal application online (passports.gov.au)', 'Get new passport photos', 'Lodge it at Australia Post with the old passport', 'Enter the new number and expiry in TaskForce (Trips › Passports)'].map(text => ({ text, done: false })),
+    createdBy: S.me.key, createdAt: nowIso() });
+}
+
+function passportSection(e) {
+  const t = T(), over = isOverseas(e);
+  const toggle = `<div class="row"><span class="rt" style="flex:1">Overseas trip</span><button class="switch ${over ? 'on' : ''}" data-act="tripover" data-id="${e.id}" aria-label="Overseas trip" aria-pressed="${over}"><i></i></button></div>`;
+  if (!over) return `<div class="box" style="margin-top:14px">${toggle}</div>`;
+  const who = travellers(e), probs = ppProblems(e);
+  return `<div class="lab">Passports <button data-act="go" data-to="#/passports">Manage</button></div>
+  <div class="box">${toggle}
+  <div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><span class="hint">Who's travelling</span><div class="chips" style="flex-wrap:wrap;margin:0">${FAMILY.map(([k, n]) => `<button class="chip ${who.includes(k) ? 'on' : ''}" data-act="tripwho" data-id="${e.id}" data-k="${k}">${n}</button>`).join('')}</div></div>
+  ${who.map(k => { const pp = ppOf(k), back = tripEnd(e), after = pp.expiry ? monthsBetween(back, pp.expiry) : null, bad = after == null || after < 6;
+    return `<div class="row"><div style="flex:1"><div class="rt">${esc(PEOPLE_ALL[k])}</div><div class="rs">${pp.expiry ? `Expires ${esc(L.niceDate(pp.expiry, t))}` : 'No passport details yet'}</div></div><span class="pill ${bad ? 'p-late' : 'p-ok'}">${after == null ? 'Add' : after < 0 ? 'Expired by then' : after < 6 ? '< 6 months' : 'OK'}</span></div>`; }).join('')}
+  ${probs.length ? `<div class="row ppwarn"><div>⚠️ Many countries need at least 6 months left on a passport after you travel. Check before booking.<br>${probs.map(p => '• ' + esc(p.msg)).join('<br>')}</div></div>` : ''}
+  </div>`;
+}
+
+function viewPassports() {
+  const t = T();
+  return `<div class="wrap"><div class="top"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><div style="flex:1;margin-left:12px"><div class="sub">Family travel documents</div><h1 style="font-size:26px">Passports</h1></div></div>
+  <div class="hint" style="margin:0 6px 10px">Only you and Lyndsey can see these. Trips check them against the 6-month rule. Saving an expiry date adds a “Renew passport” to-do, due 9 months before it expires.</div>
+  <div class="list">${FAMILY.map(([k, n]) => { const pp = ppOf(k), st = ppStatus(pp, t);
+    return `<div class="card" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;align-items:center;gap:12px"><span class="badge c-slate">🛂</span><div class="ct"><div class="t">${esc(n)}</div><div class="s">${pp.number ? `No. ${esc(pp.number)}${pp.country ? ' · ' + esc(pp.country) : ''}` : 'Tap Edit to add details'}${pp.expiry ? ` · expires ${esc(L.niceDate(pp.expiry, t))}` : ''}</div></div><span class="pill p-${st.cls === 'ok' ? 'ok' : st.cls === 'bad' ? 'late' : 'soon'}">${esc(st.txt)}</span></div>
+    ${ppTodo(k) ? `<button class="row pplink" data-act="go" data-to="#/job/${ppTodo(k).id}">🔁 To-do: ${esc(ppTodo(k).name)} · due ${esc(L.niceDate(ppTodo(k).nextDue, t))}</button>` : ''}
+    <div style="display:flex;gap:8px;align-items:flex-start">${fileChips('pp:' + k, pp.files, 'pp')}<button class="chip" style="margin-left:auto;flex:none" data-act="ppedit" data-k="${k}">Edit</button></div></div>`; }).join('')}</div>
+  </div>${nav()}`;
+}
+function ppSheet(sh) {
+  const p = sh.pp;
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Passport" data-stop>
+  <div class="grab"></div><h2>${esc(PEOPLE_ALL[sh.k])}'s passport</h2>
+  <div class="grp"><label for="pp-number">Passport number</label><input id="pp-number" class="field" value="${esc(p.number || '')}" maxlength="20" autocapitalize="characters"></div>
+  <div class="inline"><div class="grp"><label for="pp-country">Country</label><input id="pp-country" class="field" value="${esc(p.country || 'Australia')}" maxlength="30"></div><div class="grp"><label for="pp-expiry">Expiry date</label><input id="pp-expiry" class="field" type="date" value="${esc(p.expiry || '')}"></div></div>
+  <div class="grp"><label for="pp-notes">Notes</label><input id="pp-notes" class="field" value="${esc(p.notes || '')}" maxlength="120" placeholder="e.g. Name exactly as on passport"></div>
+  <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="doppsave">Save</button></div></div></div>`;
+}
+
 // ---------- hobbies (v1.05) ----------
 const HEX = { terra: '#C8553D', slate: '#3D5A6C', wattle: '#E9C46A', gum: '#6B8F47', ochre: '#A0703C', ink: '#1F2544' };
 const DEFAULT_HOBBIES = [{ id: 'video', name: 'Video editing', color: 'slate', icon: 'film' }];
@@ -792,6 +965,8 @@ function calEntries(from, to) {
       out.push({ date: d, kind: 'event', title: e.title, sub: `${e.type || 'Event'} · ${multi ? L.shortDate(o.date, t) + ' – ' + L.shortDate(o.end, t) : (e.allDay === false && e.start ? time12(e.start) + (e.end ? ' – ' + time12(e.end) : '') : 'All day')}${e.visibility === 'private' ? ' · just me' : ''}${e.away ? ' · away' : ''}`, color: '#3D5A6C', icon: evIcon(e), cls: 'c-slate', go: (isTrip(e) ? '#/trip/' : '#/event/') + e.id, sort: e.allDay === false && e.start ? e.start : '00', away: !!e.away });
     }
   }
+  for (const e of trips()) for (const l of tinfo(e.id).legs || []) if (l.depDate && l.depDate >= from && l.depDate <= to)
+    out.push({ date: l.depDate, kind: 'flight', title: `✈️ ${[l.flightNo, l.from && l.to ? l.from + ' → ' + l.to : ''].filter(Boolean).join(' · ') || 'Flight'}`, sub: `Flight${l.depTime ? ' · ' + time12(l.depTime) : ''} · ${e.title}`, color: '#3D5A6C', icon: 'trip', cls: 'c-slate', go: '#/trip/' + e.id, sort: l.depTime || '01' });
   for (const p of visibleProjects()) {
     const lk = pLook(p), hob = isHobby(p);
     for (const x of p.sessions || []) if (x.date >= from && x.date <= to) out.push({ date: x.date, kind: 'session', title: p.name, sub: `${hob ? lk.name : 'Project'} session · ${time12(x.start)} – ${time12(x.end)} (${L.hoursText(x.hours)})${x.note ? ' · ' + x.note : ''}`, color: hob ? HEX[lk.color] || '#3D5A6C' : '#E9C46A', icon: lk.icon || 'tool', cls: hob ? 'c-' + lk.color : 'c-wattle', go: '#/project/' + p.id, sort: x.start || '00' });
@@ -907,7 +1082,7 @@ function viewProject(id) {
 
   <div class="lab">Tasks${p.steps?.length ? ` · ${p.steps.filter(x => x.done).length}/${p.steps.length}` : ''} ${stepsEst ? `<span>${hrs(stepsEst, p)}${est && Math.abs(stepsEst - est) > 0.05 ? ` (estimate ${hrs(est, p)})` : ''}</span>` : '<span>tap a task for date, who, notes</span>'}</div>
   <div class="box">${(p.steps || []).map(taskRow).join('')}
-  <form class="addstep" data-form="pstep" data-id="${p.id}"><input name="text" placeholder="Add task" aria-label="Task" maxlength="100"><input name="hours" type="number" min="0" step="0.5" placeholder="hrs" aria-label="Estimated hours" style="flex:0 0 64px"><button class="iconbtn" aria-label="Add task" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>
+  <form class="addstep" data-form="pstep" data-id="${p.id}"><input name="text" placeholder="Add task" aria-label="Task" maxlength="300"><input name="hours" type="number" min="0" step="0.5" placeholder="hrs" aria-label="Estimated hours" style="flex:0 0 64px"><button class="iconbtn" aria-label="Add task" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>
 
   <div class="lab">Work sessions <span>shows on Calendar</span></div>
   <div class="box">${sess.map(x => `<div class="row" style="${x.date < t ? 'opacity:.6' : ''}">${I.cal.replace('<svg', '<svg class="ri"')}<div style="flex:1"><div class="rt">${esc(L.niceDate(x.date, t))} · ${esc(time12(x.start))} – ${esc(time12(x.end))}</div><div class="rs">${L.hoursText(x.hours)} booked${x.note ? ' · ' + esc(x.note) : ''}</div></div>${delBtn('sessions', (p.sessions || []).indexOf(x))}</div>`).join('')}
@@ -916,11 +1091,11 @@ function viewProject(id) {
 
   <div class="lab">${isHobby(p) ? 'Gear &amp; costs' : 'Materials &amp; costs'} ${spent ? `<span>${money(spent)}</span>` : ''}</div>
   <div class="box">${(p.materials || []).map((x, i) => `<div class="step ${x.done ? 'on' : ''}"><button class="cb ${x.done ? 'on' : ''}" data-act="ptoggle" data-id="${p.id}" data-k="materials" data-i="${i}" aria-label="Tick bought">${I.tick}</button><div style="flex:1"><span>${esc(x.text)}</span>${x.qty ? `<div class="rs">${esc(x.qty)}</div>` : ''}</div>${x.cost ? `<span class="hint" style="font-weight:700;color:var(--ink)">${money(x.cost)}</span>` : ''}${delBtn('materials', i)}</div>`).join('')}
-  <form class="addstep" data-form="pmat" data-id="${p.id}" style="flex-wrap:wrap"><input name="text" placeholder="${isHobby(p) ? 'Add gear, e.g. Music licence' : 'Add material'}" aria-label="Material" maxlength="80" style="flex-basis:100%"><input name="qty" placeholder="Qty (optional)" aria-label="Quantity" maxlength="30"><input name="cost" type="number" min="0" step="0.01" placeholder="$" aria-label="Cost" style="flex:0 0 80px"><button class="iconbtn" aria-label="Add material" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>
+  <form class="addstep" data-form="pmat" data-id="${p.id}" style="flex-wrap:wrap"><input name="text" placeholder="${isHobby(p) ? 'Add gear, e.g. Music licence' : 'Add material'}" aria-label="Material" maxlength="150" style="flex-basis:100%"><input name="qty" placeholder="Qty (optional)" aria-label="Quantity" maxlength="30"><input name="cost" type="number" min="0" step="0.01" placeholder="$" aria-label="Cost" style="flex:0 0 80px"><button class="iconbtn" aria-label="Add material" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>
 
   <div class="lab">Get ready <span>reminds you on the day</span></div>
   <div class="box">${(p.prep || []).map((x, i) => `<div class="step ${x.done ? 'on' : ''}"><button class="cb ${x.done ? 'on' : ''}" data-act="ptoggle" data-id="${p.id}" data-k="prep" data-i="${i}" aria-label="Tick done">${I.tick}</button><div style="flex:1"><span>${esc(x.text)}</span><div class="rs">${esc(L.niceDate(x.date, t))}</div></div>${delBtn('prep', i)}</div>`).join('')}
-  <form class="addstep" data-form="pprep" data-id="${p.id}" style="flex-wrap:wrap"><input name="text" placeholder="${isHobby(p) ? 'e.g. Back up the SD cards' : 'e.g. Order pavers'}" aria-label="Prep task" maxlength="80" style="flex-basis:100%"><input name="date" type="date" aria-label="Remind on" required><button class="iconbtn" aria-label="Add prep reminder" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>
+  <form class="addstep" data-form="pprep" data-id="${p.id}" style="flex-wrap:wrap"><input name="text" placeholder="${isHobby(p) ? 'e.g. Back up the SD cards' : 'e.g. Order pavers'}" aria-label="Prep task" maxlength="200" style="flex-basis:100%"><input name="date" type="date" aria-label="Remind on" required><button class="iconbtn" aria-label="Add prep reminder" style="box-shadow:none;background:var(--soft)">${I.plus}</button></form></div>
 
   <div class="lab">Time log ${lg ? `<span>${hrs(lg, p)}</span>` : ''}</div>
   <div class="box">${[...(p.timeLog || [])].map((x, i) => ({ ...x, i })).sort((a, b) => b.date.localeCompare(a.date)).map(x => `<div class="row">${I.timer.replace('<svg', '<svg class="ri"')}<div style="flex:1"><div class="rt">${L.hoursText(x.hours)} · ${esc(L.niceDate(x.date, t))}</div><div class="rs">${esc(person(x.by).name)}${x.note ? ' · ' + esc(x.note) : ''}</div></div>${delBtn('timeLog', x.i)}</div>`).join('') || `<div class="empty" style="padding:14px">Tap “+ Log time” after each session.${on ? '' : ' When it\'s finished you\'ll see estimate vs actual.'}</div>`}</div>
@@ -1076,6 +1251,16 @@ function sheetHtml() {
     <div class="preview">${h > 0 ? `<b>${esc(L.hoursText(h))}</b> on ${esc(L.niceDate(sh.date, t))}. Shows on the Calendar for both of you.` : 'End time needs to be after the start.'}${free.length ? ` Heads up: ${esc(free.map(k => person(k).name).join(' & '))} marked away that day.` : ''}</div>
     <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dosession" ${h > 0 ? '' : 'disabled'}>Book it</button></div></div></div>`;
   }
+  if (sh.type === 'leg') return legSheet(sh);
+  if (sh.type === 'pp') return ppSheet(sh);
+  if (sh.type === 'ins') return insSheet(sh);
+  if (sh.type === 'stepedit') {
+    const jj = findJob(sh.id); if (!jj) return '';
+    return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Edit step" data-stop>
+    <div class="grab"></div><div><h2>Edit step</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(jj.name)}</div></div>
+    <div class="grp"><label for="st-t">Step</label><textarea id="st-t" class="field" maxlength="500" style="min-height:130px">${esc(sh.text)}</textarea><span class="hint">Up to 500 characters.</span></div>
+    <div class="btns"><button class="btn alt" data-act="delstepsheet" style="color:var(--late-d)">Delete</button><button class="btn terra" style="flex:2" data-act="dostep">Save</button></div></div></div>`;
+  }
   if (sh.type === 'pitem') {
     const o = sh.k === 'pack' ? findPack(sh.id) : findList(sh.id); if (!o) return '';
     const camp = sh.k === 'pack' ? o.listKey === 'camp' : o.kind === 'camping';
@@ -1083,7 +1268,7 @@ function sheetHtml() {
     const all = [...new Set([...cats, ...(sh.cat && !cats.includes(sh.cat) ? [sh.cat] : [])])];
     return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Edit item" data-stop>
     <div class="grab"></div><div><h2>Edit item</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(o.name)}</div></div>
-    <div class="grp"><label for="pi-t">Item</label><input id="pi-t" class="field" value="${esc(sh.text)}" maxlength="60"></div>
+    <div class="grp"><label for="pi-t">Item</label><input id="pi-t" class="field" value="${esc(sh.text)}" maxlength="120"></div>
     <div class="grp"><span class="l">Group</span><div class="chips" style="flex-wrap:wrap">${all.map(c => `<button type="button" class="chip ${sh.cat === c ? 'on' : ''}" data-act="picat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" class="chip" data-act="picatnew">+ New group</button></div></div>
     <div class="inline"><div class="grp" style="flex:1"><label for="pi-q">Qty</label><input id="pi-q" class="field" value="${esc(sh.qty)}" maxlength="6" placeholder="e.g. 2"></div>
     ${sh.k === 'plist' && camp ? `<div class="grp" style="flex:2"><label for="pi-p">Camping type</label><select id="pi-p" class="field"><option value="" ${!sh.power ? 'selected' : ''}>Both</option><option value="on" ${sh.power === 'on' ? 'selected' : ''}>On-grid only</option><option value="off" ${sh.power === 'off' ? 'selected' : ''}>Off-grid only</option></select></div>` : ''}</div>
@@ -1107,7 +1292,7 @@ function sheetHtml() {
     const e = hostObj(sh.h, sh.id); if (!e) return '';
     return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Idea" data-stop>
     <div class="grab"></div><div><h2>Idea</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(e.title || e.name)}</div></div>
-    <div class="grp"><label for="id-t">What</label><input id="id-t" class="field" value="${esc(sh.text)}" maxlength="100"></div>
+    <div class="grp"><label for="id-t">What</label><input id="id-t" class="field" value="${esc(sh.text)}" maxlength="200"></div>
     <div class="chips" style="flex-wrap:wrap">${IDEA_KINDS.map(([k, l]) => `<button type="button" class="chip ${sh.kind === k ? 'on' : ''}" data-act="ikind" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="inline"><div class="grp" style="flex:1"><label for="id-c">Cost (est)</label><input id="id-c" class="field" type="number" min="0" step="1" value="${esc(sh.cost)}" placeholder="$"></div><div class="grp" style="flex:2"><label for="id-l">Link (optional)</label><input id="id-l" class="field" value="${esc(sh.link)}" placeholder="website or map link" autocapitalize="off"></div></div>
     ${sh.link ? `<a class="hint" href="${esc(/^https?:/i.test(sh.link) ? sh.link : 'https://' + sh.link)}" target="_blank" rel="noopener" style="color:var(--terra-d);font-weight:700">Open link ↗</a>` : ''}
@@ -1128,7 +1313,7 @@ function sheetHtml() {
     const wb = (v, l) => `<button type="button" class="${sh.who === v ? 'on' : ''}" data-act="taskwho" data-v="${v}">${esc(l)}</button>`;
     return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Task" data-stop>
     <div class="grab"></div><div><h2>Task</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(p.name)}</div></div>
-    <div class="grp"><label for="tk-t">What</label><input id="tk-t" class="field" value="${esc(sh.text)}" maxlength="100"></div>
+    <div class="grp"><label for="tk-t">What</label><input id="tk-t" class="field" value="${esc(sh.text)}" maxlength="300"></div>
     <div class="inline"><div class="grp" style="flex:1"><label for="tk-h">Hours (est)</label><input id="tk-h" class="field" type="number" min="0" step="0.5" value="${esc(sh.hours)}"></div><div class="grp" style="flex:1.4"><label for="tk-d">Due (optional)</label><input id="tk-d" class="field" type="date" value="${esc(sh.due)}"></div></div>
     <div class="grp"><span class="l">Who</span><div class="seg">${store.people.map(x => wb(x.key, x.name)).join('')}${wb('either', 'Either')}</div></div>
     <div class="grp"><label for="tk-n">Note</label><textarea id="tk-n" class="field" style="min-height:70px">${esc(sh.note)}</textarea></div>
@@ -1219,6 +1404,7 @@ function buildView(v, parts, params) {
   else if (v === 'trip') html = viewTrip(parts[1]);
   else if (v === 'goal') html = viewGoal(parts[1]);
   else if (v === 'pack') html = viewPack(parts[1]);
+  else if (v === 'passports') html = viewPassports();
   else if (v === 'plist') html = viewPlist(parts[1]);
   else if (v === 'event') html = viewEventEdit(parts[1] && parts[1] !== 'new' ? parts[1] : null, params);
   else html = viewHome();
@@ -1357,6 +1543,39 @@ document.addEventListener('click', async ev => {
     case 'search': S.search = S.search === null ? '' : null; rerender(); document.getElementById('q')?.focus(); break;
     case 'star': if (j) await store.saveJob(j.id, { important: !j.important }); break;
     case 'myday': if (j) { const md = { ...(j.myDay || {}) }; if (inMyDay(j)) delete md[S.me.key]; else md[S.me.key] = T(); await store.saveJob(j.id, { myDay: md }); } break;
+    case 'tripover': { const cur = isOverseas(findEv(id) || { id }); await saveInfo(id, { overseas: !cur }); break; }
+    case 'tripwho': { const e = findEv(id); if (!e) break; const w = new Set(travellers(e)); w.has(el.dataset.k) ? w.delete(el.dataset.k) : w.add(el.dataset.k); await saveInfo(id, { who: FAMILY.map(f => f[0]).filter(k => w.has(k)) }); break; }
+    case 'ppedit': S.sheet = { type: 'pp', k: el.dataset.k, pp: clone(ppOf(el.dataset.k)) }; rerender(); break;
+    case 'doppsave': { const sh = S.sheet, g = x => document.getElementById('pp-' + x)?.value.trim() || '';
+      const rec = { number: g('number').toUpperCase(), country: g('country'), expiry: g('expiry') || null, notes: g('notes') };
+      S.sheet = null; await store.saveDoc('passports', sh.k, rec); const tid = await syncPassportTodo(sh.k, rec); rerender();
+      toast('Passport saved', rec.expiry ? `Renewal to-do due ${L.niceDate(L.addMonths(rec.expiry, -9) < T() ? T() : L.addMonths(rec.expiry, -9), T())}` : PEOPLE_ALL[sh.k]); break; }
+    case 'legedit': { const l = el.dataset.lid ? (tinfo(id).legs || []).find(x => x.id === el.dataset.lid) : null; S.sheet = { type: 'leg', id, lid: l?.id || '', leg: l ? clone(l) : {} }; rerender(); break; }
+    case 'dolegsave': { syncLegSheet(); const sh = S.sheet, legs = clone(tinfo(sh.id).legs || []); const l = sh.leg;
+      if (!l.flightNo && !l.airline && !l.from) { toast('Add at least the airline or flight number', ''); break; }
+      if (l.depDate && !l.arrDate) l.arrDate = l.depDate;
+      if (sh.lid) { const i = legs.findIndex(x => x.id === sh.lid); legs[i] = { ...legs[i], ...l }; } else legs.push({ ...l, id: Math.random().toString(36).slice(2, 10), files: [] });
+      S.sheet = null; await saveInfo(sh.id, { legs }); rerender(); toast('Flight saved', [l.flightNo, l.from && l.to ? l.from + ' → ' + l.to : ''].filter(Boolean).join(' · ')); break; }
+    case 'legdel': { const sh = S.sheet; if (!confirm('Delete this flight and its boarding passes?')) break; const legs = clone(tinfo(sh.id).legs || []), i = legs.findIndex(x => x.id === sh.lid);
+      for (const f of legs[i]?.files || []) await store.deleteDoc('tripfiles', f.id); legs.splice(i, 1); S.sheet = null; await saveInfo(sh.id, { legs }); rerender(); break; }
+    case 'insedit': { const cur = tinfo(id).insurance || {}; S.sheet = { type: 'ins', id, ins: { who: ['shaun', 'lyndsey'], ...clone(cur), type: cur.type && cur.type !== 'none' ? cur.type : (el.dataset.v || 'card') } }; rerender(); break; }
+    case 'instype': syncInsSheet(); S.sheet.ins.type = el.dataset.v; rerender(); break;
+    case 'inswho': { syncInsSheet(); const w = new Set(S.sheet.ins.who || []); w.has(el.dataset.k) ? w.delete(el.dataset.k) : w.add(el.dataset.k); S.sheet.ins.who = FAMILY.map(f => f[0]).filter(k => w.has(k)); rerender(); break; }
+    case 'doinssave': { syncInsSheet(); const sh = S.sheet, i = sh.ins;
+      if (!i.insurer && !i.card) { toast(i.type === 'card' ? 'Add the card or insurer' : 'Add the insurer', ''); break; }
+      const ins = { ...i, cost: i.cost === '' || i.cost == null ? null : Number(i.cost), files: tinfo(sh.id).insurance?.files || i.files || [] };
+      S.sheet = null; await saveInfo(sh.id, { insurance: ins }); rerender(); toast('Travel insurance saved', ins.emergency ? 'Emergency number is one tap away' : 'Add the emergency number when you have it'); break; }
+    case 'insnone': if (confirm('Mark travel insurance as not needed for this trip?')) await saveInfo(id, { insurance: { type: 'none', files: tinfo(id).insurance?.files || [] } }); break;
+    case 'tfopen': await openTripFile(el.dataset.fid, el.dataset.name); break;
+    case 'tfdel': { if (!confirm('Remove this file?')) break; const info = el.dataset.for === 'pp' ? {} : tinfo(id), fk = el.dataset.for, fid = el.dataset.fid;
+      if (fk === 'pp') { const k = id.slice(3); await store.saveDoc('passports', k, { files: (ppOf(k).files || []).filter(f => f.id !== fid) }); }
+      else if (fk === 'ins') await saveInfo(id, { insurance: { ...(info.insurance || {}), files: (info.insurance?.files || []).filter(f => f.id !== fid) } });
+      else { const legs = clone(info.legs || []), l = legs.find(x => 'leg:' + x.id === fk); if (l) l.files = (l.files || []).filter(f => f.id !== fid); await saveInfo(id, { legs }); }
+      await store.deleteDoc('tripfiles', fid); break; }
+    case 'stepedit': { const jj = findJob(id), st = jj?.steps?.[+el.dataset.i]; if (!st) break; S.sheet = { type: 'stepedit', id, i: +el.dataset.i, text: st.text }; rerender(); setTimeout(() => { const ta = document.getElementById('st-t'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 60); break; }
+    case 'dostep': { const sh = S.sheet, jj = findJob(sh.id); if (!jj) break; const text = String(document.getElementById('st-t')?.value || '').trim(); if (!text) { toast('A step needs some text', ''); break; }
+      const st = clone(jj.steps || []); st[sh.i] = { ...st[sh.i], text }; S.sheet = null; await store.saveJob(jj.id, { steps: st }); rerender(); toast('Step saved', ''); break; }
+    case 'delstepsheet': { const sh = S.sheet, jj = findJob(sh.id); if (!jj) break; const st = clone(jj.steps || []); st.splice(sh.i, 1); S.sheet = null; await store.saveJob(jj.id, { steps: st }); rerender(); break; }
     case 'step': if (j) { const st = clone(j.steps); st[+el.dataset.i].done = !st[+el.dataset.i].done; await store.saveJob(j.id, { steps: st }); } break;
     case 'delstep': if (j) { const st = clone(j.steps); st.splice(+el.dataset.i, 1); await store.saveJob(j.id, { steps: st }); } break;
     case 'delphoto': if (j) await store.saveJob(j.id, { photo: null }); break;
@@ -1440,7 +1659,7 @@ document.addEventListener('click', async ev => {
       if (!evTypes().includes(n)) await store.saveSettings({ eventTypes: [...evTypes(), n] }); S.edEv.type = n; rerender(); break; }
     case 'evrange': syncEvForm(); S.edEv.range = el.dataset.v === '1'; if (S.edEv.range && (!S.edEv.endDate || S.edEv.endDate < S.edEv.date)) S.edEv.endDate = S.edEv.date; rerender(); break;
     case 'evvis': syncEvForm(); S.edEv.visibility = el.dataset.v; rerender(); break;
-    case 'evdelete': if (confirm('Delete this event?')) { for (const x of S.packs.filter(x => x.tripId === id)) await store.deleteDoc('packs', x.id); await store.deleteDoc('events', id); S.edEv = null; location.replace('#/calendar'); toast('Event deleted', ''); } break;
+    case 'evdelete': if (confirm('Delete this event?')) { for (const x of S.packs.filter(x => x.tripId === id)) await store.deleteDoc('packs', x.id); { const ti = tinfo(id); for (const f of [...(ti.insurance?.files || []), ...(ti.legs || []).flatMap(l => l.files || [])]) await store.deleteDoc('tripfiles', f.id); if (S.tripinfo.some(x => x.id === id)) await store.deleteDoc('tripinfo', id); } await store.deleteDoc('events', id); S.edEv = null; location.replace('#/calendar'); toast('Event deleted', ''); } break;
     case 'newgoal': { const n = (prompt('Where would you love to go? (e.g. Japan)') || '').trim().slice(0, 60); if (!n) break;
       const gid = await store.saveDoc('goals', null, { name: n, status: 'dream', months: [], who: ['shaun', 'lyndsey'], scores: {}, ideas: [], visibility: 'shared', owner: S.me.key, createdBy: S.me.key, createdAt: nowIso() });
       location.hash = '#/goal/' + gid; break; }
@@ -1607,6 +1826,22 @@ document.addEventListener('change', async ev => {
     case 'packer': await store.saveDoc(el.dataset.k === 'pack' ? 'packs' : 'packlists', el.dataset.id, { packer: el.value }); toast('Saved', 'Packed by ' + packerName(el.value)); break;
     case 'gfield': { const k = el.dataset.k, num = ['days', 'cost', 'saved'].includes(k); let v = num ? (el.value === '' ? null : Number(el.value)) : el.value.trim();
       if (k === 'name' && !v) { toast('A goal needs a name', ''); rerender(); break; } await store.saveDoc('goals', el.dataset.id, { [k]: v }); break; }
+    case 'tfile': {
+      const file = el.files?.[0]; el.value = ''; if (!file) break;
+      const tid = el.dataset.id, fk = el.dataset.for, isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      if (!isPdf && !/^image\//.test(file.type)) { toast('Use a photo or a PDF', ''); break; }
+      let data;
+      try { data = isPdf ? await readFileAsDataURL(file) : await compressPhoto(file); } catch { toast('Couldn’t read that file', ''); break; }
+      if (data.length > 950000) { toast('That file is too big', 'PDFs need to be under about 700 KB. A screenshot of the pass works well.'); break; }
+      toast('Saving…', file.name);
+      const meta = { name: file.name.replace(/\.[^.]+$/, '') + (isPdf ? '.pdf' : '.jpg'), type: isPdf ? 'application/pdf' : 'image/jpeg', size: Math.round(data.length * 0.75) };
+      const fid = await store.saveDoc('tripfiles', null, { tripId: tid, for: fk, ...meta, data, by: S.me.key, at: nowIso() });
+      const info = fk === 'pp' ? {} : tinfo(tid);
+      if (fk === 'pp') { const k = tid.slice(3), pp = ppOf(k); await store.saveDoc('passports', k, { files: [...(pp.files || []), { id: fid, ...meta }] }); toast('Attached', meta.name); break; }
+      if (fk === 'ins') await saveInfo(tid, { insurance: { ...(info.insurance || {}), files: [...(info.insurance?.files || []), { id: fid, ...meta }] } });
+      else { const legs = clone(info.legs || []), l = legs.find(x => 'leg:' + x.id === fk); if (l) { l.files = [...(l.files || []), { id: fid, ...meta }]; await saveInfo(tid, { legs }); } }
+      toast('Attached', meta.name); break;
+    }
     case 'twhere': { const e = findEv(el.dataset.id); if (e) await saveTrip(e, { where: el.value.trim() }); break; }
     case 'tbudget': { const e = findEv(el.dataset.id); if (e) await saveTrip(e, { budget: Number(el.value) || 0 }); break; }
     case 'tnotes': { const e = findEv(el.dataset.id); if (e) await saveTrip(e, { notes: el.value }); break; }
@@ -1738,6 +1973,8 @@ store.start(me => {
   unsubs.push(store.onCol('goals', list => { S.goals = list; if (S.loaded) { rerender(); scheduleBackup(); } }));
   unsubs.push(store.onCol('packs', list => { S.packs = list; if (S.loaded) { rerender(); scheduleBackup(); } }));
   unsubs.push(store.onCol('packlists', list => { S.packlists = list; if (S.loaded) { rerender(); scheduleBackup(); } }));
+  unsubs.push(store.onCol('tripinfo', list => { S.tripinfo = list; if (S.loaded) { rerender(); scheduleBackup(); } }));
+  unsubs.push(store.onCol('passports', list => { S.passports = list; if (S.loaded) { rerender(); scheduleBackup(); } }));
   unsubs.push(store.onSettings(s => { S.settings = { categories: DEFAULT_CATEGORIES, defaultTime: '18:00', ...s }; if (S.loaded) rerender(); }));
   render();
   // Daily safety net: back up shortly after opening if the last Dropbox backup is over 20 hours old.

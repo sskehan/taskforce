@@ -277,3 +277,24 @@ input[type=date],input[type=time]{min-width:0;max-width:100%}
 .pair .field{width:100%;min-width:0}
 .pairat{display:flex;align-items:center;gap:6px;min-width:0}
 .pairat span{color:var(--muted);font-weight:700;flex:none}
+/* v1.23: flights, insurance, passports, attachments */
+.leg{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.legmain{border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:2px}
+.filechips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.fchip{display:inline-flex;align-items:center;gap:2px;background:var(--soft);border-radius:999px;font-size:12.5px;font-weight:700;max-width:100%}
+.fchip button{border:0;background:none;font:inherit;color:var(--ink);padding:6px 4px 6px 10px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fchip .fx{padding:6px 10px 6px 4px;color:var(--muted)}
+.fchip.add{padding:6px 12px;color:var(--terra-d);cursor:pointer;border:1.5px dashed #D9C9B4;background:transparent}
+.tel{display:inline-block;margin-top:2px;font-weight:800;color:var(--terra-d);text-decoration:none;font-size:15px}
+.lab .req{color:var(--late-d);font-weight:800}
+.insmissing{border:2px solid var(--late-l)}
+.inswarn{font-size:12.5px;font-weight:800;color:var(--late-d);background:var(--late-l);border-radius:10px;padding:6px 10px}
+.ppwarn{background:var(--late-l);color:var(--late-d);font-size:13px;font-weight:600;line-height:1.45}
+.pplink{color:var(--ink);font-weight:700;font-size:13px;background:var(--soft);border-radius:12px}
+.switch{width:50px;height:30px;border-radius:999px;border:0;background:#D9D2C4;position:relative;flex:none;padding:0}
+.switch i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:left .15s}
+.switch.on{background:var(--gum-d)}.switch.on i{left:23px}
+.viewer{position:fixed;inset:0;z-index:200;background:rgba(15,18,35,.96);display:flex;align-items:center;justify-content:center;padding:16px}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;background:#fff}
+.viewer .vclose{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;font-size:24px;color:var(--ink)}
+.viewer .vsave{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:#fff;color:var(--ink);font-weight:800;padding:10px 22px;border-radius:999px;text-decoration:none}

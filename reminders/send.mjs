@@ -46,7 +46,7 @@ if (TEST) {
 }
 
 const all = async c => (await db.collection(c).get()).docs.map(d => ({ ...d.data(), id: d.id }));
-const [jobs, events, projects] = await Promise.all([all('jobs'), all('events'), all('projects')]);
+const [jobs, events, projects, tripinfo] = await Promise.all([all('jobs'), all('events'), all('projects'), all('tripinfo')]);
 const appSet = (await db.collection('settings').doc('app').get()).data() || {};
 const defHour = Number(String(appSet.defaultTime || '18:00').split(':')[0]) || 18;
 const everyone = Object.keys(users);
@@ -118,6 +118,23 @@ for (const p of projects) {
   }
   if (Object.keys(upd).length) await db.collection('projects').doc(p.id).update(upd);
 }
-console.log(`${evSent} event reminder(s), ${prepSent} prep reminder(s), ${taskSent} task reminder(s)`);
-await db.collection('settings').doc('bot').set({ lastRun: new Date().toISOString(), lastSent: due.length + evSent + prepSent + taskSent }, { merge: true });
+// Trips (v1.23): travel insurance missing, and flights tomorrow.
+let tripSent = 0;
+if (now.hour >= defHour) for (const ev of events.filter(e => e.type === 'Holiday')) {
+  const info = tripinfo.find(x => x.id === ev.id) || {}, keys = ev.visibility === 'private' && ev.owner ? [ev.owner] : everyone;
+  const left = Math.round((Date.parse(ev.date) - Date.parse(now.date)) / 864e5);
+  const upd = {};
+  if (!info.insurance?.type && [21, 14, 7, 3, 1].includes(left) && info.insNotified !== now.date) {
+    await sendTo(keys, { title: `Travel insurance: ${ev.title}`, body: `${left === 1 ? 'You leave tomorrow' : left + ' days to go'} and no travel insurance is added. Tap to add it.`, hash: '#/trip/' + ev.id, tag: 'ins-' + ev.id });
+    upd.insNotified = now.date; tripSent++;
+  }
+  const tomorrow = addDays(now.date, 1), flown = { ...(info.flightNotified || {}) };
+  for (const l of info.legs || []) if (l.depDate === tomorrow && flown[l.id] !== now.date) {
+    await sendTo(keys, { title: `Flight tomorrow: ${[l.flightNo, l.from && l.to ? l.from + ' → ' + l.to : ''].filter(Boolean).join(' · ') || ev.title}`, body: `${l.depTime ? 'Departs ' + l.depTime + '. ' : ''}${(l.files || []).length ? 'Boarding pass saved in TaskForce.' : 'Add your boarding pass in TaskForce.'}`, hash: '#/trip/' + ev.id, tag: 'flight-' + l.id });
+    flown[l.id] = now.date; upd.flightNotified = flown; tripSent++;
+  }
+  if (Object.keys(upd).length) await db.collection('tripinfo').doc(ev.id).set(upd, { merge: true });
+}
+console.log(`${evSent} event reminder(s), ${prepSent} prep reminder(s), ${taskSent} task reminder(s), ${tripSent} trip reminder(s)`);
+await db.collection('settings').doc('bot').set({ lastRun: new Date().toISOString(), lastSent: due.length + evSent + prepSent + taskSent + tripSent }, { merge: true });
 console.log('Done.');
