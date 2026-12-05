@@ -135,6 +135,16 @@ if (now.hour >= defHour) for (const ev of events.filter(e => e.type === 'Holiday
     await sendTo(keys, { title: `Flight tomorrow: ${[l.flightNo, l.from && l.to ? l.from + ' → ' + l.to : ''].filter(Boolean).join(' · ') || ev.title}`, body: `${l.depTime ? 'Departs ' + l.depTime + (l.term ? ' from T' + l.term : '') + '. ' : ''}${l.bags ? 'Bags: ' + l.bags + '. ' : ''}${(l.files || []).length ? 'Tickets saved in TaskForce.' : 'Add your boarding pass in TaskForce.'}`, hash: '#/trip/' + ev.id, tag: 'flight-' + l.id });
     flown[l.id] = now.date; upd.flightNotified = flown; tripSent++;
   }
+  // v1.25: balance due on a deposit (7 days before, the day before, and on the day)
+  const bal = { ...(info.balNotified || {}) };
+  for (const b of info.bookings || []) if (b.status === 'deposit' && b.balanceDue) {
+    const n = Math.round((Date.parse(b.balanceDue) - Date.parse(now.date)) / 864e5);
+    if ([7, 1, 0].includes(n) && bal[b.id] !== now.date) {
+      const amt = b.balance != null ? (b.currency && b.currency !== 'AUD' ? `${b.currency} ${b.balance}` : `$${b.balance}`) : 'The balance';
+      await sendTo(keys, { title: `Balance due${n === 0 ? ' today' : n === 1 ? ' tomorrow' : ' in 7 days'}: ${b.name || 'booking'}`, body: `${amt} for ${ev.title}. Tap to mark it paid.`, hash: '#/trip/' + ev.id, tag: 'bal-' + b.id });
+      bal[b.id] = now.date; upd.balNotified = bal; tripSent++;
+    }
+  }
   if (Object.keys(upd).length) await db.collection('tripinfo').doc(ev.id).set(upd, { merge: true });
 }
 console.log(`${evSent} event reminder(s), ${prepSent} prep reminder(s), ${taskSent} task reminder(s), ${tripSent} trip reminder(s)`);

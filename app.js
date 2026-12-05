@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.24';
-import { createStore, DEMO } from './store.js?v=1.24';
-import * as DBX from './dropbox.js?v=1.24';
+import * as L from './logic.js?v=1.25';
+import { createStore, DEMO } from './store.js?v=1.25';
+import * as DBX from './dropbox.js?v=1.25';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.24';
+export const VERSION = '1.25';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], tripinfo: [], passports: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -447,10 +447,11 @@ async function saveTrip(e, patch) { await store.saveDoc('events', e.id, { trip: 
 function tripCard(e, t) {
   const ideas = e.trip?.ideas || [], live = t >= e.date && t <= tripEnd(e);
   return `<button class="card" data-act="go" data-to="#/trip/${e.id}" style="flex-direction:column;align-items:stretch;gap:8px">
-    <div style="display:flex;gap:12px;align-items:center"><span class="badge c-slate">${I.trip}</span><div class="ct"><div class="t">${esc(e.title)}${e.visibility === 'private' ? ' <span class="hint">· just me</span>' : ''}</div><div class="s">${esc(e.trip?.where ? e.trip.where + ' · ' : '')}${esc(tripDates(e, t))}</div></div>
+    <div style="display:flex;gap:12px;align-items:center">${tripBadge(e)}<div class="ct"><div class="t">${esc(e.title)}${e.visibility === 'private' ? ' <span class="hint">· just me</span>' : ''}</div><div class="s">${esc(e.trip?.where ? e.trip.where + ' · ' : '')}${esc(tripDates(e, t))}</div></div>
     <span class="pill ${live ? 'p-ok' : t > tripEnd(e) ? '' : 'p-soon'}" style="${t > tripEnd(e) ? 'background:#E3E5EE;color:var(--ink)' : ''}">${esc(tripWhen(e, t))}</span></div>
     ${tripEnd(e) >= t && insMissing(e) ? '<div class="inswarn">⚠️ No travel insurance added</div>' : ''}
     ${tripEnd(e) >= t && ppProblems(e).length ? `<div class="inswarn">⚠️ Passport check: ${esc(ppProblems(e).map(p => PEOPLE_ALL[p.k]).join(', '))}</div>` : ''}
+    ${(() => { const more = tripAlerts(e).filter(a => a.text !== 'No travel insurance added' && !a.k); return more.length ? `<div class="inswarn">⚠️ ${esc(more[0].text)}${more.length > 1 ? ` · +${more.length - 1} more` : ''}</div>` : ''; })()}
     ${ideas.length ? `<div class="hint">${ideas.length} idea${ideas.length > 1 ? 's' : ''}${ideas.some(x => x.done) ? ` · ${ideas.filter(x => x.done).length} done` : ''}${ideaCost(e) ? ' · ' + money(ideaCost(e)) + ' estimated' : ''}</div>` : ''}</button>`;
 }
 
@@ -488,6 +489,7 @@ function viewTrip(id) {
   <div class="dhead c-slate" style="color:var(--ink)">
     <div class="dtop"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><button class="iconbtn" data-act="go" data-to="#/event/${e.id}" aria-label="Edit trip dates">${I.edit}</button></div>
     <div><div class="sub" style="font-weight:700">${esc(tripDates(e, t))}</div><h1 class="hd" style="margin:2px 0 0;font-size:28px;line-height:1.08">${esc(e.title)}</h1></div>
+    <button class="tflag" data-act="flagedit" data-id="${e.id}" aria-label="Trip flag">${tripFlag(e) ? `<span>${esc(tripFlag(e))}</span>` : '<span class="noflag">🏳️ Add a flag</span>'}</button>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(e, t))}</span>${e.visibility === 'private' ? '<span class="pill" style="background:#fff;color:var(--ink)">Just me</span>' : ''}${e.away ? '<span class="pill" style="background:#fff;color:var(--ink)">Reminders paused</span>' : ''}</div>
   </div>
   <div class="seg tripseg" style="margin-top:12px">${['Overview', 'Days', 'Bookings', 'Ideas', 'Pack'].map(x => `<button class="${(S.ttab || 'Overview') === x ? 'on' : ''}" data-act="ttab" data-v="${x}">${x}</button>`).join('')}</div>
@@ -698,7 +700,7 @@ function viewPack(id) {
   return `<div class="wrap">
   <div class="dhead c-wattle" style="color:var(--ink)">
     <div class="dtop"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button>${S.me?.kid ? '' : `<button class="iconbtn" data-act="packdel" data-id="${x.id}" aria-label="Remove this list">${I.trash}</button>`}</div>
-    <div><div class="sub" style="font-weight:700">${esc(trip.title || 'Trip')}${trip.where ? ' · ' + esc(trip.where) : ''}</div><h1 class="hd" style="margin:2px 0 0;font-size:28px;line-height:1.08">${esc(x.name)}</h1></div>
+    <div><div class="sub" style="font-weight:700">${tripFlag(e) ? esc(tripFlag(e)) + ' ' : ''}${esc(trip.title || 'Trip')}${trip.where ? ' · ' + esc(trip.where) : ''}</div><h1 class="hd" style="margin:2px 0 0;font-size:28px;line-height:1.08">${esc(x.name)}</h1></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${trip.date ? `<span class="pill" style="background:#fff;color:var(--ink)">${esc(tripDates(tr, t))}</span><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(tr, t))}</span>` : ''}<span class="pill" style="background:#fff;color:var(--ink)">Packed by ${esc(packerName(x.packer))}</span>${x.kind === 'camping' ? `<span class="pill" style="background:#fff;color:var(--ink)">⛺ Camping · ${x.power === 'off' ? 'Off-grid' : 'On-grid'}</span>` : ''}${x.scope ? `<span class="pill" style="background:#fff;color:var(--ink)">${x.scope.intl ? '✈️ Overseas' : 'Domestic'}${x.scope.weather === 'warm' ? ' · ☀️ Warm' : x.scope.weather === 'cold' ? ' · ❄️ Cold' : ''}</span>` : ''}</div>
   </div>
   <div class="box" style="margin-top:14px;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>${d} of ${n} packed</b>${n && d === n ? '<span class="pill p-ok">All packed 🎉</span>' : ''}</div><div class="hbar"><span style="width:${n ? Math.round(d / n * 100) : 0}%;background:var(--gum-d)"></span></div></div>
@@ -864,7 +866,7 @@ const monthsBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / (864e5 * 30.44
 const ppStatus = (pp, t) => { if (!pp.expiry) return { cls: 'warn', txt: 'No details' }; const m = monthsBetween(t, pp.expiry);
   return m < 0 ? { cls: 'bad', txt: 'Expired' } : m < 6 ? { cls: 'bad', txt: `Expires in ${Math.max(1, Math.round(m))} mth` } : m < 9 ? { cls: 'warn', txt: `Expires in ${Math.round(m)} mths` } : { cls: 'ok', txt: `Valid to ${L.shortDate(pp.expiry, t)}` }; };
 const SL_KEYS = { sl: ['shaun', 'lyndsey'], brooke: ['brooke'], emma: ['emma'], alex: ['alex'] };
-const isOverseas = e => { const i = tinfo(e.id); return i.overseas != null ? !!i.overseas : tripPacks(e.id).some(x => x.scope?.intl); };
+const isOverseas = e => { const i = tinfo(e.id); return i.overseas != null ? !!i.overseas : (e.trip?.countries || []).some(c => c !== 'AU') || tripPacks(e.id).some(x => x.scope?.intl); };
 const travellers = e => { const i = tinfo(e.id); if (i.who?.length) return i.who; const fromPacks = [...new Set(tripPacks(e.id).flatMap(x => SL_KEYS[x.listKey] || []))]; return fromPacks.length ? fromPacks : ['shaun', 'lyndsey']; };
 // Problems for a trip: missing passport, or it expires within 6 months after the return date.
 const ppProblems = e => { if (!isOverseas(e)) return []; const back = tripEnd(e);
@@ -900,7 +902,7 @@ function passportSection(e) {
   <div class="box">${toggle}
   <div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><span class="hint">Who's travelling</span><div class="chips" style="flex-wrap:wrap;margin:0">${FAMILY.map(([k, n]) => `<button class="chip ${who.includes(k) ? 'on' : ''}" data-act="tripwho" data-id="${e.id}" data-k="${k}">${n}</button>`).join('')}</div></div>
   ${who.map(k => { const pp = ppOf(k), back = tripEnd(e), after = pp.expiry ? monthsBetween(back, pp.expiry) : null, bad = after == null || after < 6;
-    return `<div class="row"><div style="flex:1"><div class="rt">${esc(PEOPLE_ALL[k])}</div><div class="rs">${pp.expiry ? `Expires ${esc(L.niceDate(pp.expiry, t))}` : 'No passport details yet'}</div>${permitRows(k, t, false)}</div><span class="pill ${bad ? 'p-late' : 'p-ok'}">${after == null ? 'Add' : after < 0 ? 'Expired by then' : after < 6 ? '< 6 months' : 'OK'}</span></div>`; }).join('')}
+    return `<button class="row" data-act="ppedit" data-k="${k}"><div style="flex:1"><div class="rt">${esc(PEOPLE_ALL[k])}</div><div class="rs">${pp.expiry ? `Expires ${esc(L.niceDate(pp.expiry, t))}` : 'No passport details yet'}</div>${permitRows(k, t, false)}</div><span class="pill ${bad ? 'p-late' : 'p-ok'}">${after == null ? 'Add' : after < 0 ? 'Expired by then' : after < 6 ? '< 6 months' : 'OK'}</span></button>`; }).join('')}
   <div class="row"><div class="hint">🛃 Visas / ESTA: add them on the Passports page. Waivers don't apply to every country.</div></div>
   ${probs.length ? `<div class="row ppwarn"><div>⚠️ Many countries need at least 6 months left on a passport after you travel. Check before booking.<br>${probs.map(p => '• ' + esc(p.msg)).join('<br>')}</div></div>` : ''}
   </div>`;
@@ -911,7 +913,7 @@ function viewPassports() {
   return `<div class="wrap"><div class="top"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><div style="flex:1;margin-left:12px"><div class="sub">Family travel documents</div><h1 style="font-size:26px">Passports</h1></div></div>
   <div class="hint" style="margin:0 6px 10px">Only you and Lyndsey can see these. Trips check them against the 6-month rule. Saving an expiry date adds a “Renew passport” to-do, due 9 months before it expires.</div>
   <div class="list">${FAMILY.map(([k, n]) => { const pp = ppOf(k), st = ppStatus(pp, t);
-    return `<div class="card" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;align-items:center;gap:12px"><span class="badge c-slate">🛂</span><div class="ct"><div class="t">${esc(n)}</div><div class="s">${pp.number ? `No. ${esc(pp.number)}${pp.country ? ' · ' + esc(pp.country) : ''}` : 'Tap Edit to add details'}${pp.expiry ? ` · expires ${esc(L.niceDate(pp.expiry, t))}` : ''}</div></div><span class="pill p-${st.cls === 'ok' ? 'ok' : st.cls === 'bad' ? 'late' : 'soon'}">${esc(st.txt)}</span></div>
+    return `<div class="card" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;align-items:center;gap:12px;cursor:pointer" data-act="ppedit" data-k="${k}" role="button" aria-label="Edit ${esc(n)}'s passport"><span class="badge c-slate">🛂</span><div class="ct"><div class="t">${esc(n)}</div><div class="s">${pp.number ? `No. ${esc(pp.number)}${pp.country ? ' · ' + esc(pp.country) : ''}` : 'Tap to add passport details'}${pp.expiry ? ` · expires ${esc(L.niceDate(pp.expiry, t))}` : ''}</div></div><span class="pill p-${st.cls === 'ok' ? 'ok' : st.cls === 'bad' ? 'late' : 'soon'}">${esc(st.txt)}</span></div>
     ${ppTodo(k) ? `<button class="row pplink" data-act="go" data-to="#/job/${ppTodo(k).id}">🔁 To-do: ${esc(ppTodo(k).name)} · due ${esc(L.niceDate(ppTodo(k).nextDue, t))}</button>` : ''}
     ${permitRows(k, t, true)}
     <div style="display:flex;gap:8px;align-items:flex-start">${fileChips('pp:' + k, pp.files, 'pp')}<div style="margin-left:auto;flex:none;display:flex;gap:6px"><button class="chip" data-act="permitedit" data-k="${k}">+ Visa / ESTA</button><button class="chip" data-act="ppedit" data-k="${k}">Edit</button></div></div></div>`; }).join('')}</div>
@@ -961,7 +963,7 @@ const CURRENCIES = ['AUD', 'USD', 'EUR', 'GBP', 'NZD', 'SGD', 'JPY', 'PHP', 'THB
 const legToBk = l => ({ id: l.id, kind: 'flight', name: l.airline || '', flightNo: l.flightNo || '', from: l.from || '', to: l.to || '', start: l.depDate || '', startTime: l.depTime || '', end: l.arrDate || l.depDate || '', endTime: l.arrTime || '', ref: l.ref || '', notes: l.notes || '', files: l.files || [], status: 'booked', currency: 'AUD' });
 // Older trips kept flights as "legs"; they show here as bookings and are converted on the next save.
 const bookingsOf = tid => { const i = tinfo(tid); return [...(i.bookings || []), ...(i.legs || []).map(legToBk)]; };
-const bkSort = (a, b) => ((a.start || '9') + (a.startTime || '')).localeCompare((b.start || '9') + (b.startTime || ''));
+const bkSort = (a, b) => ((a.start || '9') + (a.startTime || '99')).localeCompare((b.start || '9') + (b.startTime || '99'));
 async function saveBookings(tid, list) { await saveInfo(tid, { bookings: list, legs: [] }); const e = findEv(tid); if (e) await syncKidItin(e); }
 const bkTitle = b => b.kind === 'flight' ? [b.name, b.flightNo].filter(Boolean).join(' ') + (b.from || b.to ? ` · ${b.from || '?'} → ${b.to || '?'}` : '') : (b.name || BK[b.kind]?.label || 'Booking') + (b.kind === 'tickets' && b.qty ? ` × ${b.qty}` : '');
 const fmtMoney = (n, cur) => { if (n == null || n === '' || isNaN(n)) return ''; const v = Number(n); const s = v.toLocaleString('en-AU', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); return cur === 'AUD' || !cur ? '$' + s : `${cur} ${s}`; };
@@ -1084,7 +1086,7 @@ function tripTabs(e) {
   if (tab === 'Ideas') return ideasBoard('trip', e);
   if (tab === 'Pack') return baggageSection(e) + tripPackSection(e);
   const booked = Math.round(bookingsOf(e.id).reduce((a, b) => a + bkAud(b), 0)), ideas = ideaCost(e), used = booked + ideas;
-  return `${budget || used ? `<div class="minis" style="margin-top:10px"><div class="mini"><b>${budget ? money(budget) : '–'}</b><span>Budget</span></div><div class="mini"><b>${money(used)}</b><span>Booked + ideas</span></div><div class="mini"><b style="color:${budget && used > budget ? 'var(--late-d)' : 'var(--gum-d)'}">${budget ? money(Math.abs(budget - used)) : '–'}</b><span>${budget && used > budget ? 'Over' : 'Left'}</span></div></div>
+  return `${todayCard(e)}${alertsBox(e)}${budget || used ? `<div class="minis" style="margin-top:10px"><div class="mini"><b>${budget ? money(budget) : '–'}</b><span>Budget</span></div><div class="mini"><b>${money(used)}</b><span>Booked + ideas</span></div><div class="mini"><b style="color:${budget && used > budget ? 'var(--late-d)' : 'var(--gum-d)'}">${budget ? money(Math.abs(budget - used)) : '–'}</b><span>${budget && used > budget ? 'Over' : 'Left'}</span></div></div>
   <div class="hint" style="margin:6px 6px 0">Booked ≈ AUD ${money(booked)} · Ideas ${money(ideas)}</div>` : ''}
   ${passportSection(e)}
   ${insuranceSection(e)}
@@ -1101,7 +1103,7 @@ function bkSheet(sh) {
   <div class="inline">${f('name', K.name, 'maxlength="60"', 1.4)}${b.kind === 'flight' ? f('flightNo', 'Flight no.', 'maxlength="12" autocapitalize="characters"') : K.qty ? f('qty', 'How many', 'type="number" min="1" max="50"') : f('ref', 'Booking ref', 'maxlength="40" autocapitalize="characters"')}</div>
   ${K.from ? `<div class="inline">${f('from', K.from, 'maxlength="60"')}${K.to ? f('to', K.to, 'maxlength="60"') : ''}</div>` : ''}
   <div class="inline">${f('start', K.start, 'type="date"')}${f('startTime', 'Time', 'type="time"')}</div>
-  ${K.end ? `<div class="inline">${f('end', K.end, 'type="date"')}${f('endTime', 'Time', 'type="time"')}</div>` : ''}
+  ${K.end ? `<div class="inline">${f('end', K.end, `type="date"${b.start ? ` min="${esc(b.start)}"` : ''}`)}${f('endTime', 'Time', 'type="time"')}</div>` : ''}
   ${b.kind === 'flight' ? `<div class="inline">${f('depTerminal', 'Dep. terminal', 'maxlength="6"')}${f('cabinClass', 'Class', 'maxlength="20" placeholder="Economy"')}</div>
   <div class="lab" style="margin:6px 2px 0">🧳 Baggage allowance (per person)</div>
   <div class="inline">${f('checkedBag', 'Checked', 'maxlength="20" placeholder="e.g. 25 kg"')}${f('cabinBag', 'Cabin', 'maxlength="20" placeholder="e.g. 7 kg"')}</div>
@@ -1118,6 +1120,73 @@ function bkSheet(sh) {
 }
 const BK_FIELDS = ['depTerminal', 'cabinClass', 'checkedBag', 'cabinBag', 'pax', 'name', 'flightNo', 'qty', 'ref', 'from', 'to', 'start', 'startTime', 'end', 'endTime', 'cost', 'aud', 'balance', 'balanceDue', 'paidWith', 'notes'];
 function syncBkSheet() { if (S.sheet?.type !== 'bk') return; for (const k of BK_FIELDS) { const el = document.getElementById('bk-' + k); if (el) S.sheet.b[k] = el.value.trim(); } const c = document.getElementById('bk-currency'); if (c) S.sheet.b.currency = c.value; }
+
+// ---------- trip flags + needs attention (v1.25) ----------
+const COUNTRIES = [['AU','Australia'],['NZ','New Zealand'],['SG','Singapore'],['PH','Philippines'],['ID','Indonesia (Bali)'],['TH','Thailand'],['MY','Malaysia'],['VN','Vietnam'],['KH','Cambodia'],['LA','Laos'],['MM','Myanmar'],['JP','Japan'],['KR','South Korea'],['CN','China'],['HK','Hong Kong'],['MO','Macau'],['TW','Taiwan'],['IN','India'],['LK','Sri Lanka'],['MV','Maldives'],['NP','Nepal'],['BT','Bhutan'],['AE','United Arab Emirates'],['QA','Qatar'],['TR','Türkiye'],['JO','Jordan'],['EG','Egypt'],['MA','Morocco'],['ZA','South Africa'],['KE','Kenya'],['TZ','Tanzania'],['MU','Mauritius'],['FJ','Fiji'],['VU','Vanuatu'],['NC','New Caledonia'],['PF','French Polynesia'],['WS','Samoa'],['TO','Tonga'],['CK','Cook Islands'],['PG','Papua New Guinea'],['SB','Solomon Islands'],['US','USA'],['CA','Canada'],['MX','Mexico'],['CR','Costa Rica'],['CU','Cuba'],['BR','Brazil'],['AR','Argentina'],['CL','Chile'],['PE','Peru'],['GB','United Kingdom'],['IE','Ireland'],['FR','France'],['IT','Italy'],['ES','Spain'],['PT','Portugal'],['DE','Germany'],['NL','Netherlands'],['BE','Belgium'],['CH','Switzerland'],['AT','Austria'],['GR','Greece'],['HR','Croatia'],['CZ','Czechia'],['HU','Hungary'],['PL','Poland'],['DK','Denmark'],['NO','Norway'],['SE','Sweden'],['FI','Finland'],['IS','Iceland'],['MT','Malta'],['CY','Cyprus'],['MC','Monaco'],['VA','Vatican City'],['SC','Scotland'],['WL','Wales']];
+const flagOf = c => c === 'SC' ? '🏴󠁧󠁢󠁳󠁣󠁴󠁿' : c === 'WL' ? '🏴󠁧󠁢󠁷󠁬󠁳󠁿' : String.fromCodePoint(...[...c].map(x => 0x1F1E6 + x.charCodeAt(0) - 65));
+const countryName = c => COUNTRIES.find(x => x[0] === c)?.[1] || c;
+const tripCountries = e => e?.trip?.countries || [];
+const tripFlag = e => e?.trip?.flag || tripCountries(e).slice(0, 3).map(flagOf).join('');
+const tripBadge = e => { const f = e?.trip?.flag ? [...new Intl.Segmenter().segment(e.trip.flag)][0]?.segment : tripCountries(e)[0] && flagOf(tripCountries(e)[0]); return f ? `<span class="badge tflagb">${esc(f)}</span>` : `<span class="badge c-slate">${I.trip}</span>`; };
+function flagSheet(sh) {
+  const sel = sh.countries;
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Trip flag" data-stop><div class="grab"></div><h2>Flag &amp; countries</h2>
+  <div class="hint" style="margin-top:4px;font-size:13px">Pick the countries you're visiting (up to 4). The trip shows their flags, and visas / ESTA are checked for each one.</div>
+  ${sel.length ? `<div class="chips" style="flex-wrap:wrap;margin:10px 0 0">${sel.map(c => `<button class="chip on" data-act="flagpick" data-c="${c}">${flagOf(c)} ${esc(countryName(c))} ✕</button>`).join('')}</div>` : ''}
+  <div class="grp"><input id="fl-q" class="field" placeholder="Search countries" maxlength="30" autocomplete="off" aria-label="Search countries"></div>
+  <div class="flgrid">${COUNTRIES.map(([c, n]) => `<button class="${sel.includes(c) ? 'on' : ''}" data-act="flagpick" data-c="${c}" data-n="${esc(n.toLowerCase())}"><span>${flagOf(c)}</span>${esc(n)}</button>`).join('')}</div>
+  <div class="grp"><label for="fl-e">Or your own (any emoji, shown instead of the flags)</label><input id="fl-e" class="field" value="${esc(sh.flag || '')}" maxlength="12" placeholder="e.g. 🏝️ or 🏕️🔥"></div>
+  <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="doflagsave">Save</button></div></div></div>`;
+}
+
+// Entry permits: a traveller is covered for a country if they've saved a permit naming it, or it's marked not needed for the trip.
+const permitFor = (k, c, by) => (ppOf(k).permits || []).some(x => { const n = (x.country || '').toLowerCase().trim(), cn = countryName(c).toLowerCase(); return (n === c.toLowerCase() || n === cn || cn.startsWith(n + ' ') || (c === 'US' && /^(us|usa|america|united states)/.test(n)) || (c === 'GB' && /^(uk|england|britain|great britain)/.test(n))) && (!x.expiry || !by || x.expiry >= by); });
+function entryGaps(e) {
+  if (!isOverseas(e)) return [];
+  const skip = tinfo(e.id).noEntry || [], who = travellers(e), by = tripEnd(e);
+  return tripCountries(e).filter(c => c !== 'AU' && !skip.includes(c)).map(c => ({ c, who: who.filter(k => !permitFor(k, c, by)) })).filter(x => x.who.length);
+}
+// Nights inside the trip with no stay or cruise covering them.
+function bedGaps(e) {
+  const bk = bookingsOf(e.id), out = [];
+  for (let d = e.date; d < tripEnd(e); d = L.addDays(d, 1)) if (!bk.some(b => (b.kind === 'stay' || b.kind === 'cruise') && b.start && b.end && b.start <= d && d < b.end)) out.push(d);
+  return out;
+}
+function tripAlerts(e) {
+  const t = T(), out = [], bk = bookingsOf(e.id), over = isOverseas(e);
+  if (tripEnd(e) < t) return out;
+  if (insMissing(e)) out.push({ lvl: 'bad', text: 'No travel insurance added', go: 'Overview' });
+  for (const p of ppProblems(e)) out.push({ lvl: 'bad', text: p.msg, k: p.k });
+  for (const g of entryGaps(e)) out.push({ lvl: 'warn', text: `${flagOf(g.c)} ${countryName(g.c)}: no visa / entry permit saved for ${g.who.map(k => PEOPLE_ALL[k]).join(', ')}`, entry: g.c });
+  for (const b of bk) if (b.status === 'deposit' && b.balanceDue) { const n = L.daysBetween(t, b.balanceDue);
+    if (n <= 30) out.push({ lvl: n < 0 ? 'bad' : 'warn', text: `Balance ${fmtMoney(b.balance, b.currency) || ''} for ${b.name || BK[b.kind]?.label} ${n < 0 ? 'was due ' : 'due '}${L.niceDate(b.balanceDue, t)}${n >= 0 && n <= 7 ? ` (${n === 0 ? 'today' : n + ' day' + (n > 1 ? 's' : '')})` : ''}`, bid: b.id }); }
+  const tb = bk.filter(b => b.status === 'tobook');
+  if (tb.length) out.push({ lvl: 'warn', text: `Still to book: ${tb.map(b => b.name || BK[b.kind]?.label).slice(0, 3).join(', ')}${tb.length > 3 ? ` +${tb.length - 3}` : ''}`, go: 'Bookings' });
+  if (bk.length) { const gaps = bedGaps(e); if (gaps.length) out.push({ lvl: 'warn', text: `${gaps.length} night${gaps.length > 1 ? 's' : ''} with no bed booked (from ${L.shortDate(gaps[0], t)})`, go: 'Days', d: gaps[0] }); }
+  return out;
+}
+function alertsBox(e) {
+  const a = tripAlerts(e);
+  if (!a.length) return bookingsOf(e.id).length ? `<div class="allgood">✅ Nothing needs attention</div>` : '';
+  return `<div class="lab">Needs attention <span>${a.length}</span></div><div class="box alerts">${a.map(x => `<div class="row alert ${x.lvl}"><span>${x.lvl === 'bad' ? '⚠️' : '•'}</span><div style="flex:1;min-width:0">${esc(x.text)}</div>
+    ${x.entry ? `<div class="alertbtns"><button class="chip" data-act="go" data-to="#/passports">Add</button><button class="chip" data-act="entrynone" data-id="${e.id}" data-c="${x.entry}">Not needed</button></div>`
+    : x.k ? `<button class="chip" data-act="ppedit" data-k="${x.k}">Fix</button>`
+    : x.bid ? `<button class="chip" data-act="bkedit" data-id="${e.id}" data-bid="${x.bid}">Open</button>`
+    : x.go && x.go !== 'Overview' ? `<button class="chip" data-act="ttab" data-v="${x.go}"${x.d ? ` data-d="${x.d}"` : ''}>View</button>` : ''}</div>`).join('')}</div>`;
+}
+// Today (during the trip) or Next up (before it).
+function todayCard(e) {
+  const t = T(), info = tinfo(e.id), bk = bookingsOf(e.id);
+  if (t >= e.date && t <= tripEnd(e)) {
+    const days = buildDays(e, bk, info.dayNotes || {}), d = days.find(x => x.date === t), nx = days.find(x => x.date === L.addDays(t, 1));
+    return `<div class="lab">Today</div>${d ? dayCard(d, e) : ''}${nx && nx.items.length ? `<div class="hint" style="margin:8px 6px">Tomorrow: ${nx.items.map(x => `${x.time ? time12(x.time) + ' ' : ''}${x.ic} ${esc(x.text)}`).join(' · ')}</div>` : ''}`;
+  }
+  if (t > tripEnd(e)) return '';
+  const next = bk.filter(b => b.start && b.start >= t).sort(bkSort)[0];
+  if (!next) return '';
+  const n = L.daysBetween(t, next.start);
+  return `<div class="lab">Next up</div><button class="box nextup" data-act="bkedit" data-id="${e.id}" data-bid="${next.id}"><span class="bkic">${BK[next.kind]?.ic || '📌'}</span><div style="flex:1;min-width:0;text-align:left"><div class="rt">${esc(bkTitle(next))}</div><div class="rs">${esc(bkWhen(next, t))}</div></div><span class="pill p-soon">${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : 'in ' + n + ' days'}</span></button>`;
+}
 
 // ---------- hobbies (v1.05) ----------
 const HEX = { terra: '#C8553D', slate: '#3D5A6C', wattle: '#E9C46A', gum: '#6B8F47', ochre: '#A0703C', ink: '#1F2544' };
@@ -1373,7 +1442,7 @@ function viewEventEdit(id, params) {
   <div class="chips" style="flex-wrap:wrap">${evTypes().map(x => `<button type="button" class="chip ${e.type === x ? 'on' : ''}" data-act="evtype" data-v="${esc(x)}">${esc(x)}</button>`).join('')}<button type="button" class="chip" data-act="evnewtype">+ New type</button></div>
   <div class="seg"><button type="button" class="${!e.range ? 'on' : ''}" data-act="evrange" data-v="0">One day</button><button type="button" class="${e.range ? 'on' : ''}" data-act="evrange" data-v="1">Date range</button></div>
   <div class="inline"><div class="grp" style="flex:1"><label for="e-date">${e.range ? 'From' : 'Date'}</label><input id="e-date" class="field" type="date" name="date" value="${esc(e.date)}"></div>
-  ${e.range ? `<div class="grp" style="flex:1"><label for="e-end">To</label><input id="e-end" class="field" type="date" name="endDate" value="${esc(e.endDate || e.date)}"></div>` : ''}</div>
+  ${e.range ? `<div class="grp" style="flex:1"><label for="e-end">To</label><input id="e-end" class="field" type="date" name="endDate" value="${esc(e.endDate || e.date)}" min="${esc(e.date || '')}"></div>` : ''}</div>
   <label class="check"><input type="checkbox" name="allDay" data-change="allday" ${e.allDay !== false ? 'checked' : ''}> All day</label>
   ${e.allDay === false ? `<div class="inline"><div class="grp" style="flex:1"><label for="e-s">Starts</label><input id="e-s" class="field" type="time" name="start" value="${esc(e.start || '09:00')}"></div><div class="grp" style="flex:1"><label for="e-e">Ends</label><input id="e-e" class="field" type="time" name="end" value="${esc(e.end || '12:00')}"></div></div>` : ''}
   <div class="hint" style="font-weight:700;color:var(--ink);margin-bottom:-8px">Optional</div>
@@ -1439,6 +1508,7 @@ function sheetHtml() {
   }
   if (sh.type === 'bk') return bkSheet(sh);
   if (sh.type === 'permit') return permitSheet(sh);
+  if (sh.type === 'flag') return flagSheet(sh);
   if (sh.type === 'bkimport') return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Import bookings" data-stop><div class="grab"></div><h2>Import bookings</h2>
   <div class="hint" style="margin-top:4px;font-size:13px">Paste an import code (for example one Claude made from your e-tickets). Bookings already on this trip are skipped.</div>
   <div class="grp"><textarea id="imp-t" class="field" style="min-height:140px;font-family:monospace;font-size:12px" placeholder='[{"kind":"flight", …}]'></textarea></div>
@@ -1744,7 +1814,7 @@ document.addEventListener('click', async ev => {
       const rec = { number: g('number').toUpperCase(), country: g('country'), expiry: g('expiry') || null, notes: g('notes') };
       S.sheet = null; await store.saveDoc('passports', sh.k, rec); const tid = await syncPassportTodo(sh.k, rec); rerender();
       toast('Passport saved', rec.expiry ? `Renewal to-do due ${L.niceDate(L.addMonths(rec.expiry, -9) < T() ? T() : L.addMonths(rec.expiry, -9), T())}` : PEOPLE_ALL[sh.k]); break; }
-    case 'ttab': S.ttab = el.dataset.v; window.scrollTo(0, 0); rerender(); break;
+    case 'ttab': S.ttab = el.dataset.v; window.scrollTo(0, 0); rerender(); if (el.dataset.d) setTimeout(() => document.getElementById('day-' + el.dataset.d)?.scrollIntoView({ block: 'start' }), 60); break;
     case 'bkview': S.bkview = el.dataset.v; rerender(); break;
     case 'bkedit': { const b = el.dataset.bid ? bookingsOf(id).find(x => x.id === el.dataset.bid) : null; const e0 = findEv(id);
       S.sheet = { type: 'bk', id, bid: b?.id || '', b: b ? clone(b) : { kind: 'flight', status: 'booked', currency: 'AUD', start: e0?.date || '', end: '' } }; rerender(); break; }
@@ -1771,6 +1841,13 @@ document.addEventListener('click', async ev => {
       S.sheet = null; await store.saveDoc('passports', sh.k, { permits: list }); rerender(); toast('Saved', permitTxt(x, T())); break; }
     case 'permitdel': { const sh = S.sheet; if (!confirm('Delete this visa / permit?')) break; const list = clone(ppOf(sh.k).permits || []); list.splice(sh.i, 1);
       S.sheet = null; await store.saveDoc('passports', sh.k, { permits: list }); rerender(); break; }
+    case 'flagedit': { const e = findEv(id); S.sheet = { type: 'flag', id, countries: [...tripCountries(e)], flag: e?.trip?.flag || '' }; rerender(); break; }
+    case 'flagpick': { const sh = S.sheet, c = el.dataset.c; sh.flag = document.getElementById('fl-e')?.value.trim() ?? sh.flag; const q = document.getElementById('fl-q')?.value || '';
+      if (sh.countries.includes(c)) sh.countries = sh.countries.filter(x => x !== c); else if (sh.countries.length < 4) sh.countries.push(c); else { toast('Up to 4 countries', ''); break; }
+      sh.q = q; rerender(); setTimeout(() => { const i = document.getElementById('fl-q'); if (i && sh.q) { i.value = sh.q; filterFlags(sh.q); } }, 0); break; }
+    case 'doflagsave': { const sh = S.sheet, e = findEv(sh.id), flag = (document.getElementById('fl-e')?.value || '').trim().slice(0, 12);
+      S.sheet = null; await saveTrip(e, { countries: sh.countries, flag }); rerender(); toast('Flag saved', flag || sh.countries.map(flagOf).join(' ') || 'No flag'); break; }
+    case 'entrynone': { const i = tinfo(id), c = el.dataset.c; await saveInfo(id, { noEntry: [...new Set([...(i.noEntry || []), c])] }); rerender(); toast(`${countryName(c)}: marked not needed`, 'You can still add an arrival card on the Passports page'); break; }
     case 'bkimport': S.sheet = { type: 'bkimport', id }; rerender(); break;
     case 'dobkimport': { const sh = S.sheet, r = parseImport(document.getElementById('imp-t')?.value || '');
       if (r.err) { S.sheet = { ...sh, err: r.err }; rerender(); break; }
@@ -1996,7 +2073,17 @@ function syncForm() {
   for (const k of ['name', 'category', 'every', 'unit', 'countFrom', 'onDay', 'nextDue', 'lastDone', 'remindWhen', 'remindAgain', 'remindTime', 'notes']) if (fd.has(k)) S.editing[k] = fd.get(k);
   S.editing.important = fd.has('important');
 }
+function filterFlags(q) { q = q.toLowerCase().trim(); document.querySelectorAll('.flgrid button').forEach(b => { b.hidden = !!q && !b.dataset.n.includes(q); }); }
 document.addEventListener('input', ev => {
+  if (ev.target.id === 'fl-q') { filterFlags(ev.target.value); return; }
+  // v1.25: an end date follows the start date, so the date picker opens on the right month (not today).
+  const pairs = { 'bk-start': 'bk-end', 'e-date': 'e-end' };
+  if (pairs[ev.target.id] && /^\d{4}-\d{2}-\d{2}$/.test(ev.target.value)) {
+    const end = document.getElementById(pairs[ev.target.id]), v = ev.target.value;
+    if (end) { end.min = v; const k = S.sheet?.b?.kind, nxt = (k === 'stay' || k === 'cruise') && ev.target.id === 'bk-start' ? L.addDays(v, 1) : v;
+      if (!end.value || end.value < v || end.dataset.auto === '1') { end.value = nxt; end.dataset.auto = '1'; } }
+  }
+  if (ev.target.id === 'bk-end' || ev.target.id === 'e-end') delete ev.target.dataset.auto;
   if (ev.target.id === 'q') { S.search = ev.target.value; const pos = ev.target.selectionStart; rerender(); const q = document.getElementById('q'); q.focus(); q.setSelectionRange(pos, pos); }
 });
 // Edit form: when the repeat or last-done date changes, work out the new due date straight away.
