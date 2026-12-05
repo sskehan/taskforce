@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.27';
-import { createStore, DEMO } from './store.js?v=1.27';
-import * as DBX from './dropbox.js?v=1.27';
+import * as L from './logic.js?v=1.28';
+import { createStore, DEMO } from './store.js?v=1.28';
+import * as DBX from './dropbox.js?v=1.28';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.27';
+export const VERSION = '1.28';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], tripinfo: [], passports: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -1204,7 +1204,7 @@ const printOpts = () => S.popts || (S.popts = { kind: 'full', d: '', inc: Object
 function printSheet(sh) {
   const o = printOpts(), e = findEv(sh.id), days = e ? buildDays(e, bookingsOf(e.id), tinfo(e.id).dayNotes || {}) : [];
   return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Print or save PDF" data-stop><div class="grab"></div><h2>Print / save as PDF</h2>
-  <div class="bktypes pkinds">${[['full', '📖', 'Full itinerary'], ['day', '📅', 'One day'], ['wallet', '💳', 'Wallet card']].map(([k, ic, l]) => `<button type="button" class="${o.kind === k ? 'on' : ''}" data-act="prkind" data-v="${k}"><span>${ic}</span>${l}</button>`).join('')}</div>
+  <div class="bktypes pkinds">${[['full', '📖', 'Full itinerary'], ['day', '📅', 'One day'], ['wallet', '💳', 'Wallet card'], ['planner', '🗓️', 'Planner']].map(([k, ic, l]) => `<button type="button" class="${o.kind === k ? 'on' : ''}" data-act="prkind" data-v="${k}"><span>${ic}</span>${l}</button>`).join('')}</div>
   ${o.kind === 'day' ? `<div class="grp"><label for="pr-d">Which day</label><select id="pr-d" class="field" data-change="pday">${days.map(d => `<option value="${d.date}" ${(o.d || days.find(x => x.date >= T())?.date || days[0]?.date) === d.date ? 'selected' : ''}>${d.n ? 'Day ' + d.n + ' · ' : ''}${esc(L.niceDate(d.date, T()))}</option>`).join('')}</select></div>` : ''}
   <div class="lab" style="margin:12px 2px 6px">Include</div>
   <div class="box">${PRINT_INC.filter(([k]) => o.kind !== 'wallet' || !['plans', 'notes', 'costs'].includes(k)).map(([k, l]) => `<div class="row"><span class="rt" style="flex:1">${l}${k === 'ppno' ? '<div class="rs">Off unless you need it. Anyone holding the paper can read it.</div>' : ''}</span><button class="switch ${o.inc[k] ? 'on' : ''}" data-act="pinc" data-v="${k}" aria-label="${l}" aria-pressed="${!!o.inc[k]}"><i></i></button></div>`).join('')}</div>
@@ -1321,6 +1321,86 @@ async function copyTrip(sh) {
   return nid;
 }
 
+// ---------- planner: A4 landscape week grid for a trip or any date range (v1.28) ----------
+const PLAN_KINDS = [['job', 'To Do', '#C8553D'], ['item', 'Items', '#6B8F47'], ['event', 'Events', '#3D5A6C'], ['proj', 'Projects', '#B8901C'], ['prep', 'Get ready', '#A0703C'], ['away', 'Away', '#5E7F95']];
+const planGroup = e => e.kind === 'job' ? 'job' : e.kind === 'item' ? 'item' : e.kind === 'prep' ? 'prep' : e.kind === 'session' || e.kind === 'task' ? 'proj' : 'event';
+const planColor = g => (PLAN_KINDS.find(k => k[0] === g) || [])[2] || '#333';
+const isClock = s => /^\d{2}:\d{2}$/.test(s || '');
+// One planner page set. days: { [date]: { lines: [{t, text, color, b}], away, note } }
+function plannerHtml({ from, to, title, sub, flag, days, notes, legend }) {
+  const start = L.addDays(from, -((L.weekday(from) + 6) % 7)), end = L.addDays(to, (7 - L.weekday(to)) % 7), t = T();
+  const weeks = []; for (let w = start; w <= end; w = L.addDays(w, 7)) weeks.push(w);
+  const pages = []; for (let i = 0; i < weeks.length; i += 6) pages.push(weeks.slice(i, i + 6));
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const cell = d => { const x = days[d] || {}, out = d < from || d > to, n = Number(d.slice(8)), first = n === 1 || d === from;
+    return `<td class="${out ? 'pout' : ''}${L.weekday(d) % 6 === 0 ? ' pwe' : ''}${x.away && !out ? ' paway' : ''}${d === t ? ' ptoday' : ''}"><div class="pdn"><b>${n}</b>${first ? ' ' + MON[Number(d.slice(5, 7)) - 1] : ''}${x.away && !out ? `<span class="pawaytag">${esc(x.away)}</span>` : ''}</div>
+      ${out ? '' : (x.lines || []).map(l => `<div class="pl${l.b ? ' plb' : ''}" style="--c:${l.color}">${l.t ? `<span class="plt">${esc(l.t)}</span> ` : ''}${esc(l.text)}</div>`).join('')}${!out && x.note ? `<div class="pln">📝 ${esc(x.note)}</div>` : ''}</td>`; };
+  return pages.map((wk, pi) => `<section class="planpage">
+    <div class="plhead">${flag ? `<span class="plflag">${esc(flag)}</span>` : ''}<div><h1>${esc(title)}</h1><p>${esc(sub)}${pages.length > 1 ? ` · page ${pi + 1} of ${pages.length}` : ''}</p></div>
+      <div class="pllegend">${legend.map(([, l, c]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')}</div></div>
+    <table class="plgrid" style="--rows:${wk.length}"><thead><tr>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => `<th class="${i > 4 ? 'pwe' : ''}">${d}</th>`).join('')}</tr></thead>
+    <tbody>${wk.map(w => `<tr>${[0, 1, 2, 3, 4, 5, 6].map(i => cell(L.addDays(w, i))).join('')}</tr>`).join('')}</tbody></table>
+    ${pi === pages.length - 1 ? `<div class="plnotes"><b>Notes</b>${notes ? `<p>${esc(notes)}</p>` : ''}</div>` : ''}</section>`).join('');
+}
+// Calendar entries for a range, grouped onto days, filtered by the chosen kinds.
+function planDays(from, to, kinds, skipTrip) {
+  const days = {}, day = d => (days[d] = days[d] || { lines: [] });
+  for (const e of calEntries(from, to)) {
+    if (e.kind === 'custody') { if (kinds.includes('event')) day(e.date).lines.push({ text: e.title, color: '#7A6FA8' }); continue; }
+    if (skipTrip && (e.go === '#/trip/' + skipTrip)) { if (e.away && kinds.includes('away')) day(e.date).away = 'Away'; continue; }
+    if (e.away && kinds.includes('away')) day(e.date).away = e.title.length > 18 ? 'Away' : e.title;
+    const g = planGroup(e); if (!kinds.includes(g)) continue;
+    // Multi-day events: show once at the start, then again each Monday, instead of on every day.
+    if (e.oend && e.oend > e.ostart) { if (e.date !== (e.ostart < from ? from : e.ostart) && L.weekday(e.date) !== 1) continue;
+      day(e.date).lines.push({ text: `${e.title} → ${L.shortDate(e.oend, T())}`, color: planColor(g) }); continue; }
+    const tm = e.kind === 'session' ? (e.sub.match(/(\d{1,2}:\d{2} [ap]m)/) || [])[1] : isClock(e.sort) && e.sort !== '00' && e.sort !== '01' ? time12(e.sort) : '';
+    day(e.date).lines.push({ t: tm, text: e.title + (e.late ? ' (overdue)' : ''), color: planColor(g) });
+  }
+  return days;
+}
+function viewPlanner(params) {
+  const t = T(), trip = params.get('trip') ? findEv(params.get('trip')) : null;
+  let from = params.get('from'), to = params.get('to');
+  const kinds = (params.get('k') ?? (trip ? 'event' : PLAN_KINDS.map(k => k[0]).join(','))).split(',').filter(Boolean);
+  if (trip) { from = from || trip.date; to = to || tripEnd(trip); }
+  if (!from || !to) { const m = (S.cal?.month || t.slice(0, 7)); from = m + '-01'; to = L.addDays(L.addMonths(from, 1), -1); }
+  if (to < from) to = from;
+  if (L.daysBetween(from, to) > 92) to = L.addDays(from, 92);
+  const days = planDays(from, to, kinds, trip?.id);
+  let title, sub, flag = '', notes = '', legend = PLAN_KINDS.filter(([k]) => kinds.includes(k));
+  if (trip) {
+    const info = tinfo(trip.id), bd = buildDays(trip, bookingsOf(trip.id), params.get('plans') === '0' ? {} : info.dayNotes || {});
+    for (const d of bd) { const x = (days[d.date] = days[d.date] || { lines: [] });
+      x.lines.unshift(...d.items.map(i => ({ t: i.time ? time12(i.time) : '', text: `${i.ic} ${i.text}`, color: 'var(--terra-d)', b: true })));
+      if (d.plan) x.note = d.plan;
+      if (d.night && !d.last) x.lines.push({ text: '🌙 ' + d.night, color: '#2F4A5A' }); }
+    title = trip.title; flag = tripFlag(trip); sub = `${L.niceDate(from, t)} – ${L.niceDate(to, t)} · ${travellers(trip).map(k => PEOPLE_ALL[k]).join(', ')}`;
+    notes = params.get('notes') === '1' ? trip.trip?.notes || '' : '';
+    legend = [['bk', 'Bookings', 'var(--terra-d)'], ...legend.filter(([k]) => k !== 'away')];
+  } else {
+    const same = from.slice(0, 7) === to.slice(0, 7) && from.endsWith('-01') && to === L.addDays(L.addMonths(from, 1), -1);
+    title = same ? new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(L.parse(from)) : `${L.shortDate(from, t)} – ${L.shortDate(to, t)}`;
+    sub = `Showing: ${legend.map(k => k[1]).join(', ') || 'nothing selected'}`;
+  }
+  return `<div class="pbar noprint"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><button class="chip" data-act="planopts" data-trip="${trip?.id || ''}">Options</button><button class="btn terra" data-act="doprint">🖨 Print / Save PDF</button></div>
+  <div class="hint noprint" style="margin:8px 14px 0">Prints on A4 landscape. If your phone asks, pick Landscape.</div>
+  <div class="pdoc pk-planner">${plannerHtml({ from, to, title, sub, flag, days, notes, legend })}</div>`;
+}
+function planSheet(sh) {
+  const trip = sh.trip ? findEv(sh.trip) : null;
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Planner" data-stop><div class="grab"></div><h2>${trip ? 'Trip planner' : 'Print a planner'}</h2>
+  <div class="hint" style="margin-top:4px;font-size:13px">An A4 landscape page with every day of the period and what's on.</div>
+  ${trip ? '' : `<div class="seg" style="margin-top:10px"><button class="${sh.mode === 'month' ? 'on' : ''}" data-act="plmode" data-v="month">A month</button><button class="${sh.mode === 'range' ? 'on' : ''}" data-act="plmode" data-v="range">Pick dates</button></div>`}
+  ${!trip && sh.mode === 'month' ? `<div class="grp"><label for="pl-m">Month</label><input id="pl-m" class="field" type="month" value="${esc(sh.month)}"></div>`
+    : `<div class="inline"><div class="grp"><label for="pl-f">From</label><input id="pl-f" class="field" type="date" value="${esc(sh.from)}"></div><div class="grp"><label for="pl-t">To</label><input id="pl-t" class="field" type="date" value="${esc(sh.to)}" min="${esc(sh.from)}"></div></div>`}
+  <div class="lab" style="margin:12px 2px 6px">${trip ? 'Also show from the calendar' : 'Show'}</div>
+  <div class="chips plkinds" style="flex-wrap:wrap">${trip ? '' : `<button class="chip ${sh.kinds.length === PLAN_KINDS.length ? 'on' : ''}" data-act="plall">All</button>`}${PLAN_KINDS.filter(([k]) => !trip || k !== 'away').map(([k, l, c]) => `<button class="chip ${sh.kinds.includes(k) ? 'on' : ''}" data-act="plkind" data-v="${k}"><i class="lg" style="background:${c}"></i>${l}</button>`).join('')}</div>
+  ${trip ? `<div class="box" style="margin-top:12px">${[['plans', 'Day plans'], ['notes', 'Trip notes in the Notes box']].map(([k, l]) => `<div class="row"><span class="rt" style="flex:1">${l}</span><button class="switch ${sh[k] ? 'on' : ''}" data-act="pltog" data-v="${k}" aria-pressed="${!!sh[k]}" aria-label="${l}"><i></i></button></div>`).join('')}</div>` : ''}
+  <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="doplan">Preview</button></div></div></div>`;
+}
+function syncPlanSheet() { const sh = S.sheet; if (sh?.type !== 'plan') return; const g = id => document.getElementById(id)?.value;
+  if (g('pl-m') != null) sh.month = g('pl-m') || sh.month; if (g('pl-f') != null) sh.from = g('pl-f') || sh.from; if (g('pl-t') != null) sh.to = g('pl-t') || sh.to; }
+
 // ---------- hobbies (v1.05) ----------
 const HEX = { terra: '#C8553D', slate: '#3D5A6C', wattle: '#E9C46A', gum: '#6B8F47', ochre: '#A0703C', ink: '#1F2544' };
 const DEFAULT_HOBBIES = [{ id: 'video', name: 'Video editing', color: 'slate', icon: 'film' }];
@@ -1350,7 +1430,7 @@ function calEntries(from, to) {
   for (const e of visibleEvents()) for (const o of L.eventOccurrences(e, from, to)) {
     for (let d = o.date < from ? from : o.date; d <= o.end && d <= to; d = L.addDays(d, 1)) {
       const multi = o.end > o.date;
-      out.push({ date: d, kind: 'event', title: e.title, sub: `${e.type || 'Event'} · ${multi ? L.shortDate(o.date, t) + ' – ' + L.shortDate(o.end, t) : (e.allDay === false && e.start ? time12(e.start) + (e.end ? ' – ' + time12(e.end) : '') : 'All day')}${e.visibility === 'private' ? ' · just me' : ''}${e.away ? ' · away' : ''}`, color: '#3D5A6C', icon: evIcon(e), cls: 'c-slate', go: (isTrip(e) ? '#/trip/' : '#/event/') + e.id, sort: e.allDay === false && e.start ? e.start : '00', away: !!e.away });
+      out.push({ date: d, kind: 'event', title: e.title, sub: `${e.type || 'Event'} · ${multi ? L.shortDate(o.date, t) + ' – ' + L.shortDate(o.end, t) : (e.allDay === false && e.start ? time12(e.start) + (e.end ? ' – ' + time12(e.end) : '') : 'All day')}${e.visibility === 'private' ? ' · just me' : ''}${e.away ? ' · away' : ''}`, color: '#3D5A6C', icon: evIcon(e), cls: 'c-slate', go: (isTrip(e) ? '#/trip/' : '#/event/') + e.id, sort: e.allDay === false && e.start ? e.start : '00', away: !!e.away, ostart: o.date, oend: o.end });
     }
   }
   for (const e of trips()) for (const l of bookingsOf(e.id).filter(b => b.kind === 'flight')) if (l.start && l.start >= from && l.start <= to)
@@ -1548,7 +1628,7 @@ function viewCalendar() {
     lower = `<div class="lab">${c.sel === t ? 'Today' : esc(L.niceDate(c.sel, t))} <button data-act="go" data-to="#/event/new?date=${c.sel}">+ Event this day</button></div>${es.length ? `<div class="box">${es.map(entryRow).join('')}</div>` : '<div class="empty" style="padding:14px">Nothing on this day.</div>'}`;
   }
   return `<div class="wrap">
-  <div class="top"><h1>${esc(title)}</h1><div class="calnav"><button class="iconbtn" data-act="cmonth" data-n="-1" aria-label="Previous month">${I.left}</button><button class="chip" data-act="ctoday">Today</button><button class="iconbtn" data-act="cmonth" data-n="1" aria-label="Next month">${I.right}</button></div></div>
+  <div class="top"><h1>${esc(title)}</h1><div class="calnav"><button class="iconbtn" data-act="calplan" aria-label="Print a planner" style="font-size:18px">🖨</button><button class="iconbtn" data-act="cmonth" data-n="-1" aria-label="Previous month">${I.left}</button><button class="chip" data-act="ctoday">Today</button><button class="iconbtn" data-act="cmonth" data-n="1" aria-label="Next month">${I.right}</button></div></div>
   <div class="seg" style="margin-bottom:10px"><button class="${c.view !== 'agenda' ? 'on' : ''}" data-act="cview" data-v="month">Month</button><button class="${c.view === 'agenda' ? 'on' : ''}" data-act="cview" data-v="agenda">Agenda</button></div>
   ${c.view !== 'agenda' ? `<div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<div class="cdow">${d}</div>`).join('')}${grid}</div>
   <div class="legend" style="margin:8px 4px;flex-wrap:wrap"><span><i class="lg" style="background:#C8553D"></i>To Do</span><span><i class="lg" style="background:#6B8F47"></i>Items</span><span><i class="lg" style="background:#3D5A6C"></i>Events</span><span><i class="lg" style="background:#E9C46A"></i>Projects</span><span><i class="lg" style="background:#A0703C"></i>Get ready</span><span><i class="lg" style="background:var(--slate-l);width:14px;border-radius:3px"></i>Away</span></div>` : ''}
@@ -1644,6 +1724,7 @@ function sheetHtml() {
   if (sh.type === 'flag') return flagSheet(sh);
   if (sh.type === 'print') return printSheet(sh);
   if (sh.type === 'copytrip') return copySheet(sh);
+  if (sh.type === 'plan') return planSheet(sh);
   if (sh.type === 'bkimport') return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Import bookings" data-stop><div class="grab"></div><h2>Import bookings</h2>
   <div class="hint" style="margin-top:4px;font-size:13px">Paste an import code (for example one Claude made from your e-tickets). Bookings already on this trip are skipped.</div>
   <div class="grp"><textarea id="imp-t" class="field" style="min-height:140px;font-family:monospace;font-size:12px" placeholder='[{"kind":"flight", …}]'></textarea></div>
@@ -1809,6 +1890,7 @@ function buildView(v, parts, params) {
   else if (v === 'pack') html = viewPack(parts[1]);
   else if (v === 'passports') html = viewPassports();
   else if (v === 'print') html = viewPrint(parts[1]);
+  else if (v === 'planner') html = viewPlanner(params);
   else if (v === 'plist') html = viewPlist(parts[1]);
   else if (v === 'event') html = viewEventEdit(parts[1] && parts[1] !== 'new' ? parts[1] : null, params);
   else html = viewHome();
@@ -1995,7 +2077,22 @@ document.addEventListener('click', async ev => {
     case 'custon': { const c = custody(); await store.saveSettings({ custody: { ...c, on: !c.on } }); break; }
     case 'dston': { const turnOn = S.settings.dstTodo === false; await store.saveSettings({ dstTodo: !turnOn ? false : true }); if (turnOn) { S.dstChecked = false; setTimeout(syncDstTodo, 300); } break; }
     case 'printopts': printOpts(); S.sheet = { type: 'print', id }; rerender(); break;
-    case 'prkind': printOpts().kind = el.dataset.v; rerender(); break;
+    case 'prkind': if (el.dataset.v === 'planner') { const e = findEv(S.sheet.id); S.sheet = { type: 'plan', trip: e.id, from: e.date, to: tripEnd(e), kinds: ['event'], plans: true, notes: false }; rerender(); break; } printOpts().kind = el.dataset.v; rerender(); break;
+    case 'planopts': { const r = route().params, tr = el.dataset.trip, e = tr ? findEv(tr) : null, m = (r.get('from') || S.cal?.month || T()).slice(0, 7);
+      S.sheet = { type: 'plan', trip: tr || '', mode: r.get('from') && !(r.get('from').endsWith('-01') && r.get('to') === L.addDays(L.addMonths(r.get('from'), 1), -1)) ? 'range' : 'month', month: m, from: r.get('from') || e?.date || m + '-01', to: r.get('to') || (e ? tripEnd(e) : L.addDays(L.addMonths(m + '-01', 1), -1)),
+        kinds: (r.get('k') ?? (tr ? 'event' : PLAN_KINDS.map(k => k[0]).join(','))).split(',').filter(Boolean), plans: r.get('plans') !== '0', notes: r.get('notes') === '1' }; rerender(); break; }
+    case 'calplan': { const m = S.cal?.month || T().slice(0, 7); S.sheet = { type: 'plan', trip: '', mode: 'month', month: m, from: m + '-01', to: L.addDays(L.addMonths(m + '-01', 1), -1), kinds: PLAN_KINDS.map(k => k[0]) }; rerender(); break; }
+    case 'plmode': syncPlanSheet(); S.sheet.mode = el.dataset.v; rerender(); break;
+    case 'plkind': { syncPlanSheet(); const sh = S.sheet, k = el.dataset.v; sh.kinds = sh.kinds.includes(k) ? sh.kinds.filter(x => x !== k) : [...sh.kinds, k]; rerender(); break; }
+    case 'plall': { syncPlanSheet(); const sh = S.sheet; sh.kinds = sh.kinds.length === PLAN_KINDS.length ? [] : PLAN_KINDS.map(k => k[0]); rerender(); break; }
+    case 'pltog': syncPlanSheet(); S.sheet[el.dataset.v] = !S.sheet[el.dataset.v]; rerender(); break;
+    case 'doplan': { syncPlanSheet(); const sh = S.sheet; let from = sh.from, to = sh.to;
+      if (!sh.trip && sh.mode === 'month') { from = sh.month + '-01'; to = L.addDays(L.addMonths(from, 1), -1); }
+      if (!from || !to) { toast('Pick the dates', ''); break; } if (to < from) { toast('The end is before the start', ''); break; }
+      if (L.daysBetween(from, to) > 92) { toast('Up to 3 months at a time', 'Pick a shorter period'); break; }
+      if (!sh.kinds.length && !sh.trip) { toast('Pick at least one thing to show', ''); break; }
+      const q = new URLSearchParams({ from, to, k: sh.kinds.join(',') }); if (sh.trip) { q.set('trip', sh.trip); q.set('plans', sh.plans ? '1' : '0'); q.set('notes', sh.notes ? '1' : '0'); }
+      S.sheet = null; const h = '#/planner?' + q.toString(); if (location.hash === h) rerender(); else location.hash = h; break; }
     case 'pinc': { const o = printOpts(), k = el.dataset.v; o.inc[k] = !o.inc[k]; if (k === 'ppno' && o.inc.ppno) o.inc.pp = true; if (k === 'pp' && !o.inc.pp) o.inc.ppno = false; rerender(); break; }
     case 'dopreview': { const sh = S.sheet, d = document.getElementById('pr-d'); if (d) printOpts().d = d.value; S.sheet = null; if (location.hash === '#/print/' + sh.id) rerender(); else location.hash = '#/print/' + sh.id; break; }
     case 'doprint': window.print(); break;

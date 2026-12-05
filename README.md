@@ -1,4 +1,4 @@
-# TaskForce v1.27
+# TaskForce v1.28
 
 Your home, sorted. A shared household app for Shaun and Lyndsey: to-dos and reminders (replacing the Household Chores list in Microsoft To Do), projects and hobbies, a family calendar, and trips with packing lists that Emma and Alex can tick off on their own phones.
 
@@ -114,6 +114,7 @@ Each update comes as a zip of only the changed files. Extract it, upload the fil
 | 1.25 | Trip itinerary stage 2: trip flags (pick countries or any emoji); Overview shows Today / Next up and a Needs attention list (insurance, passports, visas / ESTA per country, balances due, still to book, nights with no bed); balance-due reminders; passport rows on a trip are tappable |
 | 1.26 | Trip itinerary stage 3: 🖨 Print / save as PDF — full itinerary, one day, or a wallet card (two copies to cut out); choose what to include (refs, costs, day plans, insurance, passports); passport numbers off unless switched on |
 | 1.27 | Custody weeks on Home and the Calendar (Settings › Family); daylight saving to-do to test smoke alarms and change clocks (April and October); Sunday 6pm "Your week ahead" push; 🎬 start a trip video project after a trip; ♻️ reuse a past trip with new dates; booking and pop-up forms keep their place when redrawn |
+| 1.28 | 🗓️ Planner: an A4 landscape week-by-week page for any period. From a trip (🖨 › Planner) it shows bookings, day plans and where you sleep; from the Calendar (🖨) pick a month or dates and choose To Do, Items, Events, Projects, Get ready and Away (one or all) |
 
 ## Files
 | File | What it is |
