@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.26';
-import { createStore, DEMO } from './store.js?v=1.26';
-import * as DBX from './dropbox.js?v=1.26';
+import * as L from './logic.js?v=1.27';
+import { createStore, DEMO } from './store.js?v=1.27';
+import * as DBX from './dropbox.js?v=1.27';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.26';
+export const VERSION = '1.27';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], tripinfo: [], passports: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -139,6 +139,7 @@ function viewHome() {
     <button class="stat s-month" data-act="filter" data-f="month"><b>${s.month}</b><span>30 days</span></button>
     <button class="stat s-later" data-act="filter" data-f="later"><b>${s.later}</b><span>Later</span></button>
   </div>
+  ${custodyHome(t)}
   ${overdue.length ? `<div class="lab">Quick wins <button data-act="filter" data-f="overdue">All overdue</button></div>
   <div class="list">${overdue.slice(0, 3).map(j => jobCard(j, t)).join('')}</div>` : ''}
   ${homeTrip(t)}
@@ -385,6 +386,14 @@ function viewSettings() {
     <label class="row"><span class="rt" style="flex:1">Project day (hours)</span><input class="field" style="width:80px;text-align:center" type="number" min="1" max="24" step="0.5" value="${perDay()}" data-change="perday"></label>
     <label class="row"><span class="rt" style="flex:1">Project week (days)</span><input class="field" style="width:80px;text-align:center" type="number" min="1" max="7" value="${perWeek()}" data-change="perweek"></label>
     <label class="row"><span class="rt" style="flex:1">Default reminder time</span><input class="field" style="width:120px" type="time" step="3600" value="${esc(S.settings.defaultTime || '18:00')}" data-change="deftime"></label>
+  </div>
+  <div class="lab">Family</div><div class="box">
+    <div class="row"><div style="flex:1"><div class="rt">Custody weeks</div><div class="rs">Shows week-on/week-off on Home and the Calendar</div></div><button class="switch ${custody().on ? 'on' : ''}" data-act="custon" aria-label="Custody weeks" aria-pressed="${!!custody().on}"><i></i></button></div>
+    ${custody().on ? `<label class="row"><span class="rt" style="flex:1">Who</span><input class="field" style="width:150px" maxlength="30" value="${esc(kidsName())}" data-change="custnames"></label>
+    <label class="row"><span class="rt" style="flex:1">A day they arrive at yours<div class="rs">Any changeover day; it repeats every 2 weeks</div></span><input class="field" style="width:150px" type="date" value="${esc(custody().start || '')}" data-change="custstart"></label>
+    <label class="row"><span class="rt" style="flex:1">Other house</span><input class="field" style="width:150px" maxlength="20" value="${esc(custody().other || 'Heidi')}" data-change="custother"></label>` : ''}
+    <div class="row"><div style="flex:1"><div class="rt">Daylight saving to-do</div><div class="rs">Test the smoke alarms when the clocks change</div></div><button class="switch ${S.settings.dstTodo === false ? '' : 'on'}" data-act="dston" aria-label="Daylight saving to-do" aria-pressed="${S.settings.dstTodo !== false}"><i></i></button></div>
+    <div class="row"><div style="flex:1"><div class="rt">Sunday night summary</div><div class="rs">A 6pm push with your week ahead</div></div><button class="switch ${(S.settings.summary || {})[S.me.key] === false ? '' : 'on'}" data-act="sumon" aria-label="Sunday night summary" aria-pressed="${(S.settings.summary || {})[S.me.key] !== false}"><i></i></button></div>
   </div>
   <div class="lab">Hobbies <span>for hobby projects</span></div>
   <div class="box">${hobbies().map((h, i) => `<div class="row"><button class="grpbtn" data-act="editgrp" data-g="hob" data-i="${i}" aria-label="Edit ${esc(h.name)}"><span class="badge sm c-${h.color}">${I[h.icon] || I.film}</span><span class="rt">${esc(h.name)}</span>${I.edit.replace('<svg', '<svg class="pen"')}</button><span class="end">${S.projects.filter(p => p.hobby === h.id).length}</span>${S.projects.some(p => p.hobby === h.id) ? '' : `<button class="x iconbtn" style="box-shadow:none;background:none;width:36px;height:36px" data-act="delhobby" data-i="${i}" aria-label="Remove ${esc(h.name)}">×</button>`}</div>`).join('')}
@@ -1086,13 +1095,14 @@ function tripTabs(e) {
   if (tab === 'Ideas') return ideasBoard('trip', e);
   if (tab === 'Pack') return baggageSection(e) + tripPackSection(e);
   const booked = Math.round(bookingsOf(e.id).reduce((a, b) => a + bkAud(b), 0)), ideas = ideaCost(e), used = booked + ideas;
-  return `${todayCard(e)}${alertsBox(e)}${budget || used ? `<div class="minis" style="margin-top:10px"><div class="mini"><b>${budget ? money(budget) : '–'}</b><span>Budget</span></div><div class="mini"><b>${money(used)}</b><span>Booked + ideas</span></div><div class="mini"><b style="color:${budget && used > budget ? 'var(--late-d)' : 'var(--gum-d)'}">${budget ? money(Math.abs(budget - used)) : '–'}</b><span>${budget && used > budget ? 'Over' : 'Left'}</span></div></div>
+  return `${tripVideoCard(e)}${todayCard(e)}${alertsBox(e)}${budget || used ? `<div class="minis" style="margin-top:10px"><div class="mini"><b>${budget ? money(budget) : '–'}</b><span>Budget</span></div><div class="mini"><b>${money(used)}</b><span>Booked + ideas</span></div><div class="mini"><b style="color:${budget && used > budget ? 'var(--late-d)' : 'var(--gum-d)'}">${budget ? money(Math.abs(budget - used)) : '–'}</b><span>${budget && used > budget ? 'Over' : 'Left'}</span></div></div>
   <div class="hint" style="margin:6px 6px 0">Booked ≈ AUD ${money(booked)} · Ideas ${money(ideas)}</div>` : ''}
   ${passportSection(e)}
   ${insuranceSection(e)}
   <div class="lab">Notes</div>
   <div class="box"><textarea class="notes" placeholder="Things to remember, tips, money plan…" data-change="tnotes" data-id="${e.id}" aria-label="Trip notes">${esc(tr.notes || '')}</textarea></div>
-  ${e.notes ? `<div class="hint" style="margin:8px 6px">Calendar note: ${esc(e.notes)}</div>` : ''}`;
+  ${e.notes ? `<div class="hint" style="margin:8px 6px">Calendar note: ${esc(e.notes)}</div>` : ''}
+  <button class="chip" style="margin:14px 6px 0" data-act="tripcopy" data-id="${e.id}">♻️ Reuse this trip</button>`;
 }
 
 function bkSheet(sh) {
@@ -1240,6 +1250,77 @@ function viewPrint(id) {
   <div class="pdoc pk-${o.kind}">${doc}<p class="pfoot">Made with TaskForce · ${esc(L.niceDate(t, t))}</p></div>`;
 }
 
+// ---------- v1.27: custody weeks, smoke-alarm to-do, trip video, reuse a trip ----------
+const custody = () => S.settings.custody || {};
+const kidsName = () => (custody().names || 'Emma & Alex');
+const otherHouse = () => (custody().other || 'Heidi') + "'s";
+function custodyHome(t) {
+  const c = custody(); if (!c.on || !c.start) return '';
+  const mine = L.custodyMine(c, t), nx = L.nextChangeover(c, t), n = L.daysBetween(t, nx.date);
+  const when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : L.niceDate(nx.date, t);
+  return `<button class="custody ${mine ? 'mine' : ''}" data-act="go" data-to="#/calendar"><span class="cico">${mine ? '🏠' : '🚗'}</span><div style="flex:1;min-width:0;text-align:left"><div class="rt">${esc(kidsName())} ${mine ? 'are with you this week' : 'are at ' + esc(otherHouse())}</div><div class="rs">${nx.toMine ? 'Back to yours' : 'Over to ' + esc(otherHouse())} ${esc(when)}</div></div></button>`;
+}
+function custodyEntries(from, to) {
+  const c = custody(), out = []; if (!c.on || !c.start) return out;
+  for (let co = L.nextChangeover(c, from); co && co.date <= to; co = L.nextChangeover(c, L.addDays(co.date, 1)))
+    out.push({ date: co.date, kind: 'custody', title: co.toMine ? `🏠 ${kidsName()} back to yours` : `🚗 ${kidsName()} to ${otherHouse()}`, sub: 'Changeover day', color: '#7A6FA8', icon: 'home', cls: 'c-slate', go: '#/settings', sort: '00' });
+  return out;
+}
+
+// One to-do at a time for the next clock change: test smoke alarms, check batteries, change clocks.
+async function syncDstTodo() {
+  if (S.settings.dstTodo === false || S.me?.kid || !S.jobs.length || S.dstChecked) return;
+  S.dstChecked = true;
+  const nx = L.nextDstChange(T()), id = 'dst-' + nx.date;
+  if ([...S.jobs, ...S.doneJobs].some(j => j.id === id || (j.dst && j.dstFor === nx.date))) return;
+  const back = nx.kind === 'end';
+  await store.saveJob(id, { name: 'Clocks change: test smoke alarms', type: 'job', category: 'house', once: true, every: 1, unit: 'weeks', countFrom: 'fixed', onDay: null, nextDue: L.addDays(nx.date, -1),
+    remindWhen: '1d', remindAgain: 'daily', remindTime: S.settings.defaultTime || '18:00', assignee: 'either', important: true, dst: true, dstFor: nx.date,
+    notes: `Daylight saving ${back ? 'ends' : 'starts'} on ${L.niceDate(nx.date, T())}: clocks go ${back ? 'back' : 'forward'} 1 hour at ${back ? '3am' : '2am'}. A good twice-a-year moment for the smoke alarms.`,
+    steps: ['Press the test button on every smoke alarm', 'Swap batteries (skip sealed 10-year alarms, check their expiry date instead)', 'Vacuum the vents on each alarm', `Clocks ${back ? 'back' : 'forward'} 1 hour: oven, microwave, car, wall clocks`].map(text => ({ text, done: false })),
+    createdBy: S.me.key, createdAt: nowIso() });
+}
+
+// After a trip: offer a video editing project for it.
+const tripVideo = e => S.projects.find(p => p.tripId === e.id);
+function tripVideoCard(e) {
+  const t = T(); if (tripEnd(e) >= t && t < e.date) return '';
+  const p = tripVideo(e);
+  if (p) return `<button class="vidcard" data-act="go" data-to="#/project/${p.id}"><span>🎬</span><div style="flex:1;min-width:0;text-align:left"><div class="rt">${esc(p.name)}</div><div class="rs">${p.status === 'done' ? 'Finished' : 'Video project · ' + (p.status === 'active' ? 'in progress' : 'planned')}</div></div>${I.chev || '›'}</button>`;
+  if (tripEnd(e) >= t) return '';
+  return `<div class="vidcard offer"><span>🎬</span><div style="flex:1;min-width:0"><div class="rt">Make a trip video?</div><div class="rs">Start a video editing project for ${esc(e.title)}</div></div><button class="btn terra" style="flex:none;min-height:40px;padding:0 14px" data-act="tripvideo" data-id="${e.id}">Start</button></div>`;
+}
+
+// Reuse a trip: same shape, new dates. Bookings come across as "to book" with no refs, files or payments.
+function copySheet(sh) {
+  const e = findEv(sh.id), n = bookingsOf(sh.id).length, packs = S.packs.filter(x => x.tripId === sh.id).length;
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Reuse this trip" data-stop><div class="grab"></div><h2>Reuse this trip</h2>
+  <div class="hint" style="margin-top:4px;font-size:13px">Makes a new trip from ${esc(e?.title || '')}. Bookings and day plans move to the new dates.</div>
+  <div class="grp"><label for="cp-t">New trip name</label><input id="cp-t" class="field" maxlength="60" value="${esc(sh.title)}"></div>
+  <div class="grp"><label for="cp-d">New start date</label><input id="cp-d" class="field" type="date" value="${esc(sh.date || '')}"></div>
+  <div class="box">${[['bk', `Bookings (${n}) as “to book”`], ['days', 'Day plans'], ['packs', `Packing lists (${packs}), all unticked`], ['ideas', 'Ideas, budget, flag & notes']].map(([k, l]) => `<div class="row"><span class="rt" style="flex:1">${l}</span><button class="switch ${sh.inc[k] ? 'on' : ''}" data-act="cpinc" data-v="${k}" aria-label="${l}" aria-pressed="${!!sh.inc[k]}"><i></i></button></div>`).join('')}</div>
+  <div class="hint">Booking refs, payments, attachments and boarding passes are never copied.</div>
+  <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="docopytrip">Make new trip</button></div></div></div>`;
+}
+async function copyTrip(sh) {
+  const e = findEv(sh.id), off = L.daysBetween(e.date, sh.date), mv = d => d ? L.addDays(d, off) : d, inc = sh.inc;
+  const tr = e.trip || {};
+  const trip = inc.ideas ? { where: tr.where || '', budget: tr.budget || 0, notes: tr.notes || '', countries: tr.countries || [], flag: tr.flag || '', ideas: clone(tr.ideas || []).map(i => ({ ...i, votes: {} })) } : { countries: tr.countries || [] };
+  const nid = await store.saveDoc('events', null, { title: sh.title, type: 'Holiday', date: sh.date, endDate: e.endDate ? mv(e.endDate) : null, allDay: true, start: null, end: null, repeat: 'none', until: null,
+    visibility: e.visibility || 'shared', owner: S.me.key, away: !!e.away, remind: e.remind || 'none', notes: '', trip, copiedFrom: e.id, createdBy: S.me.key, createdAt: nowIso() });
+  const info = tinfo(e.id), patch = {};
+  if (inc.bk) patch.bookings = bookingsOf(e.id).map(b => ({ kind: b.kind, name: b.name || '', flightNo: b.flightNo || '', from: b.from || '', to: b.to || '', start: mv(b.start), startTime: b.startTime || '', end: mv(b.end), endTime: b.endTime || '',
+    qty: b.qty ?? null, cabinClass: b.cabinClass || '', checkedBag: b.checkedBag || '', cabinBag: b.cabinBag || '', pax: b.pax || '', currency: b.currency || 'AUD', cost: b.cost ?? null, aud: b.aud ?? null,
+    status: 'tobook', notes: b.notes ? 'Last time: ' + b.notes : '', id: Math.random().toString(36).slice(2, 10), files: [] }));
+  if (inc.days && info.dayNotes) patch.dayNotes = Object.fromEntries(Object.entries(info.dayNotes).map(([d, v]) => [mv(d), v]));
+  if (info.who) patch.who = clone(info.who);
+  if (info.overseas != null) patch.overseas = info.overseas;
+  if (Object.keys(patch).length) await saveInfo(nid, patch);
+  if (inc.packs) for (const x of S.packs.filter(x => x.tripId === e.id)) { const { id: _i, ...rest } = x;
+    await store.saveDoc('packs', null, { ...clone(rest), tripId: nid, tripTitle: sh.title, tripDate: sh.date, tripEnd: e.endDate ? mv(e.endDate) : sh.date, items: (x.items || []).map(i => ({ ...i, done: false, skip: false })), createdBy: S.me.key, createdAt: nowIso() }); }
+  return nid;
+}
+
 // ---------- hobbies (v1.05) ----------
 const HEX = { terra: '#C8553D', slate: '#3D5A6C', wattle: '#E9C46A', gum: '#6B8F47', ochre: '#A0703C', ink: '#1F2544' };
 const DEFAULT_HOBBIES = [{ id: 'video', name: 'Video editing', color: 'slate', icon: 'film' }];
@@ -1257,7 +1338,7 @@ const whoTxt = k => !k || k === 'either' ? 'Either' : person(k).name;
 
 // Everything that lands on each day between from and to.
 function calEntries(from, to) {
-  const t = T(), out = [];
+  const t = T(), out = [...custodyEntries(from, to)];
   for (const j of S.jobs) {
     const base = { kind: isItem(j) ? 'item' : 'job', title: j.name, color: isItem(j) ? '#6B8F47' : '#C8553D', icon: cat(j.category).icon, cls: 'c-' + cat(j.category).color, go: '#/job/' + j.id, sort: '99' };
     const late = j.nextDue && j.nextDue < t;
@@ -1455,7 +1536,7 @@ function viewCalendar() {
   for (let d = first; d <= last; d = L.addDays(d, 1)) {
     const es = byDay[d] || [], away = es.some(e => e.away), sel = d === c.sel, today = d === t;
     const dots = [...new Set(es.map(e => e.color))].slice(0, 4).map(col => `<i style="background:${col}"></i>`).join('');
-    grid += `<button class="cday${sel ? ' sel' : ''}${away ? ' away' : ''}${today ? ' today' : ''}" data-act="cday" data-d="${d}" aria-label="${L.niceDate(d, t)}${es.length ? ', ' + es.length + ' things' : ''}"><span>${Number(d.slice(8))}</span><span class="dots">${dots}</span></button>`;
+    grid += `<button class="cday${sel ? ' sel' : ''}${away ? ' away' : ''}${today ? ' today' : ''}${L.custodyMine(custody(), d) ? ' kidswk' : ''}" data-act="cday" data-d="${d}" aria-label="${L.niceDate(d, t)}${es.length ? ', ' + es.length + ' things' : ''}"><span>${Number(d.slice(8))}</span><span class="dots">${dots}</span></button>`;
   }
   let lower;
   if (c.view === 'agenda') {
@@ -1562,6 +1643,7 @@ function sheetHtml() {
   if (sh.type === 'permit') return permitSheet(sh);
   if (sh.type === 'flag') return flagSheet(sh);
   if (sh.type === 'print') return printSheet(sh);
+  if (sh.type === 'copytrip') return copySheet(sh);
   if (sh.type === 'bkimport') return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Import bookings" data-stop><div class="grab"></div><h2>Import bookings</h2>
   <div class="hint" style="margin-top:4px;font-size:13px">Paste an import code (for example one Claude made from your e-tickets). Bookings already on this trip are skipped.</div>
   <div class="grp"><textarea id="imp-t" class="field" style="min-height:140px;font-family:monospace;font-size:12px" placeholder='[{"kind":"flight", …}]'></textarea></div>
@@ -1899,6 +1981,19 @@ document.addEventListener('click', async ev => {
       S.sheet = null; await store.saveDoc('passports', sh.k, { permits: list }); rerender(); toast('Saved', permitTxt(x, T())); break; }
     case 'permitdel': { const sh = S.sheet; if (!confirm('Delete this visa / permit?')) break; const list = clone(ppOf(sh.k).permits || []); list.splice(sh.i, 1);
       S.sheet = null; await store.saveDoc('passports', sh.k, { permits: list }); rerender(); break; }
+    case 'tripcopy': { const e = findEv(id); S.sheet = { type: 'copytrip', id, title: (e?.title || 'Trip').replace(/\s*\b(19|20)\d{2}\b/, '').trim() + ' (again)', date: '', inc: { bk: true, days: true, packs: true, ideas: true } }; rerender(); break; }
+    case 'cpinc': { const sh = S.sheet; sh.title = document.getElementById('cp-t')?.value ?? sh.title; sh.date = document.getElementById('cp-d')?.value ?? sh.date; sh.inc[el.dataset.v] = !sh.inc[el.dataset.v]; rerender(); break; }
+    case 'docopytrip': { const sh = S.sheet; sh.title = (document.getElementById('cp-t')?.value || '').trim(); sh.date = document.getElementById('cp-d')?.value || '';
+      if (!sh.title) { toast('Give the new trip a name', ''); break; } if (!sh.date) { toast('Pick the new start date', ''); break; }
+      S.sheet = null; const nid = await copyTrip(sh); S.ttab = 'Overview'; S.ttabFor = nid; location.hash = '#/trip/' + nid; toast('New trip made', `${sh.title} · ${L.niceDate(sh.date, T())}`); break; }
+    case 'tripvideo': { const e = findEv(id); if (!e || tripVideo(e)) break; const hob = hobbies().find(h => /video/i.test(h.name)) || hobbies()[0];
+      const nid = await store.saveDoc('projects', null, { name: `${e.title} video`, kind: 'hobby', hobby: hob?.id || 'video', ongoing: false, category: 'house', status: 'planned', estHours: 0, unitPref: 'hours', budget: null, assignee: S.me.key, visibility: 'shared', owner: S.me.key, tripId: e.id,
+        notes: `Trip: ${e.title}, ${tripDates(e, T())}.`, steps: ['Copy all phone and camera footage to the NAS', 'Pick the best clips for each day', 'Rough cut', 'Music and titles', 'Colour and sound', 'Export 4K and share'].map(text => ({ text, hours: 0, done: false })),
+        materials: [], sessions: [], prep: [], timeLog: [], createdBy: S.me.key, createdAt: nowIso() });
+      location.hash = '#/project/' + nid; toast('Video project started', `${e.title} video`); break; }
+    case 'sumon': { const m = { ...(S.settings.summary || {}) }; m[S.me.key] = m[S.me.key] === false; await store.saveSettings({ summary: m }); break; }
+    case 'custon': { const c = custody(); await store.saveSettings({ custody: { ...c, on: !c.on } }); break; }
+    case 'dston': { const turnOn = S.settings.dstTodo === false; await store.saveSettings({ dstTodo: !turnOn ? false : true }); if (turnOn) { S.dstChecked = false; setTimeout(syncDstTodo, 300); } break; }
     case 'printopts': printOpts(); S.sheet = { type: 'print', id }; rerender(); break;
     case 'prkind': printOpts().kind = el.dataset.v; rerender(); break;
     case 'pinc': { const o = printOpts(), k = el.dataset.v; o.inc[k] = !o.inc[k]; if (k === 'ppno' && o.inc.ppno) o.inc.pp = true; if (k === 'pp' && !o.inc.pp) o.inc.ppno = false; rerender(); break; }
@@ -2177,6 +2272,9 @@ document.addEventListener('change', async ev => {
     case 'due': if (j && el.value) { await store.saveJob(j.id, { nextDue: el.value }); toast('Due date changed', L.niceDate(el.value, T())); } break;
     case 'notes': if (j) await store.saveJob(j.id, { notes: el.value }); break;
     case 'photo': if (j && el.files[0]) { try { await store.saveJob(j.id, { photo: await compressPhoto(el.files[0]) }); } catch { toast('Couldn’t add that photo', 'Try a different one'); } } break;
+    case 'custstart': await store.saveSettings({ custody: { ...custody(), start: el.value || null } }); toast('Saved', el.value ? 'Changeover every ' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][L.weekday(el.value)] + ', week on / week off' : ''); break;
+    case 'custother': await store.saveSettings({ custody: { ...custody(), other: el.value.trim().slice(0, 20) || 'Heidi' } }); break;
+    case 'custnames': await store.saveSettings({ custody: { ...custody(), names: el.value.trim().slice(0, 30) || 'Emma & Alex' } }); break;
     case 'deftime': await store.saveSettings({ defaultTime: el.value }); toast('Default time saved', el.value); break;
     case 'import': {
       const file = el.files[0]; if (!file) return;
@@ -2348,9 +2446,9 @@ store.start(me => {
   if (me.key === 'unknown') { $app.innerHTML = viewLogin(`${me.name} isn’t set up in firebase-config.js yet.`); return; }
   if (me.kid) { startKid(me); return; }
   S.loaded = false; let got = 0;
-  const ready = () => { if (++got >= 2) { S.loaded = true; } render(); };
+  const ready = () => { if (++got >= 2) { S.loaded = true; setTimeout(() => syncDstTodo().catch(console.error), 2000); } render(); };
   let first = { jobs: true, hist: true };
-  unsubs.push(store.onJobs(list => { S.jobs = list.filter(j => !j.completed); S.doneJobs = list.filter(j => j.completed); if (first.jobs) { first.jobs = false; ready(); } else { rerender(); scheduleBackup(); } }));
+  unsubs.push(store.onJobs(list => { S.jobs = list.filter(j => !j.completed); S.doneJobs = list.filter(j => j.completed); if (first.jobs) { first.jobs = false; ready(); } else { rerender(); scheduleBackup(); if (S.loaded && !S.dstChecked) setTimeout(() => syncDstTodo().catch(console.error), 1500); } }));
   unsubs.push(store.onHistory(list => { S.history = list; if (first.hist) { first.hist = false; ready(); } else { rerender(); scheduleBackup(); } }));
   unsubs.push(store.onCol('projects', list => { S.projects = list; if (S.loaded) { rerender(); scheduleBackup(); } }));
   unsubs.push(store.onCol('events', list => { S.events = list; if (S.loaded) { rerender(); scheduleBackup(); } }));

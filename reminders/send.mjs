@@ -4,7 +4,7 @@
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
-import { shouldNotify, nowIn, daysUntil, niceDate, TZ, eventReminderDue, awayPeople, prepDue, tasksDue, addDays } from '../logic.js';
+import { shouldNotify, nowIn, daysUntil, niceDate, TZ, eventReminderDue, awayPeople, prepDue, tasksDue, addDays, weekday, eventOccurrences, daysBetween, custodyMine, nextChangeover } from '../logic.js';
 
 const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || '{}');
 if (!sa.project_id) { console.error('FIREBASE_SERVICE_ACCOUNT secret is missing.'); process.exit(1); }
@@ -147,6 +147,31 @@ if (now.hour >= defHour) for (const ev of events.filter(e => e.type === 'Holiday
   }
   if (Object.keys(upd).length) await db.collection('tripinfo').doc(ev.id).set(upd, { merge: true });
 }
+// v1.27: Sunday night summary at 6pm for each adult (switch off per person in Settings › Family).
+let sumSent = 0;
+if (weekday(now.date) === 0 && now.hour === 18) {
+  const KIDS = ['emma', 'alex', 'brooke'], end = addDays(now.date, 7), sumDone = { ...(appSet.summarySent || {}) };
+  for (const k of everyone.filter(x => !KIDS.includes(x))) {
+    if ((appSet.summary || {})[k] === false || sumDone[k] === now.date) continue;
+    const mine = j => !j.completed && (!j.assignee || j.assignee === 'either' || j.assignee === k);
+    const late = jobs.filter(j => mine(j) && j.nextDue && j.nextDue < now.date), week = jobs.filter(j => mine(j) && j.nextDue && j.nextDue >= now.date && j.nextDue <= end).sort((a, b) => a.nextDue.localeCompare(b.nextDue));
+    const seen = ev => ev.visibility !== 'private' || ev.owner === k;
+    const evs = events.filter(seen).flatMap(ev => eventOccurrences(ev, addDays(now.date, 1), end).map(o => ({ d: o.date < addDays(now.date, 1) ? addDays(now.date, 1) : o.date, t: ev.title, hol: ev.type === 'Holiday' }))).sort((a, b) => a.d.localeCompare(b.d));
+    const trips = events.filter(ev => seen(ev) && ev.type === 'Holiday' && ev.date > end && daysBetween(now.date, ev.date) <= 30);
+    const lines = [];
+    if (week.length) lines.push(`✅ ${week.length} to-do${week.length === 1 ? '' : 's'} this week${late.length ? ` + ${late.length} overdue` : ''}: ${week.slice(0, 3).map(j => j.name).join(', ')}${week.length > 3 ? '…' : ''}`);
+    else if (late.length) lines.push(`⚠️ ${late.length} overdue to-do${late.length === 1 ? '' : 's'}: ${late.slice(0, 3).map(j => j.name).join(', ')}`);
+    if (evs.length) lines.push(`📅 ${evs.slice(0, 3).map(x => `${niceDate(x.d, now.date).split(' ').slice(0, 2).join(' ')} ${x.t}`).join(' · ')}${evs.length > 3 ? ` +${evs.length - 3}` : ''}`);
+    for (const ev of trips) lines.push(`✈️ ${ev.title} in ${daysBetween(now.date, ev.date)} days`);
+    const c = appSet.custody;
+    if (c?.on && c.start) { const nx = nextChangeover(c, addDays(now.date, 1)), m = custodyMine(c, addDays(now.date, 1)), who = c.names || 'Emma & Alex';
+      lines.push(`${m ? '🏠' : '🚗'} ${who} ${m ? 'with you' : 'at ' + (c.other || 'Heidi') + "'s"} this week${nx && nx.date <= end ? `, ${nx.toMine ? 'back to yours' : 'to ' + (c.other || 'Heidi') + "'s"} ${niceDate(nx.date, now.date).split(' ')[0]}` : ''}`); }
+    if (!lines.length) lines.push('A clear week. Nothing due.');
+    const n = await sendTo([k], { title: 'Your week ahead', body: lines.join('\n'), hash: '#/home', tag: 'summary-' + now.date });
+    sumDone[k] = now.date; if (n) sumSent++;
+  }
+  await db.collection('settings').doc('app').set({ summarySent: sumDone }, { merge: true });
+}
 console.log(`${evSent} event reminder(s), ${prepSent} prep reminder(s), ${taskSent} task reminder(s), ${tripSent} trip reminder(s)`);
-await db.collection('settings').doc('bot').set({ lastRun: new Date().toISOString(), lastSent: due.length + evSent + prepSent + taskSent + tripSent }, { merge: true });
+await db.collection('settings').doc('bot').set({ lastRun: new Date().toISOString(), lastSent: due.length + evSent + prepSent + taskSent + tripSent + sumSent }, { merge: true });
 console.log('Done.');

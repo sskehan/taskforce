@@ -287,3 +287,24 @@ export function jobDatesBetween(job, from, to, cap = 60) {
 export function tasksDue(p, now, defHour = 18) {
   return (p.steps || []).filter(x => !x.done && !x.notified && x.due && (now.date > x.due || (now.date === x.due && now.hour >= defHour)));
 }
+
+// ---------- v1.27: daylight saving + custody weeks (shared by the app and the reminder bot) ----------
+// NSW daylight saving starts the first Sunday in October and ends the first Sunday in April.
+export function firstSunday(y, m) { const d = `${y}-${String(m).padStart(2, '0')}-01`; return addDays(d, (7 - weekday(d)) % 7); }
+export function nextDstChange(t) {
+  const y = Number(t.slice(0, 4));
+  const list = [y, y + 1].flatMap(yy => [{ date: firstSunday(yy, 4), kind: 'end' }, { date: firstSunday(yy, 10), kind: 'start' }]);
+  return list.filter(x => x.date >= t).sort((a, b) => a.date.localeCompare(b.date))[0];
+}
+// Week-on/week-off: c.start is any day the kids arrive at yours. Returns true on days they're with you.
+export function custodyMine(c, d) {
+  if (!c || !c.on || !c.start || !d) return null;
+  const n = daysBetween(c.start, d), wk = Math.floor(n / 7);
+  return ((wk % 2) + 2) % 2 === 0;
+}
+// Next changeover on or after t: { date, toMine }
+export function nextChangeover(c, t) {
+  if (!c || !c.on || !c.start) return null;
+  const n = daysBetween(c.start, t), k = Math.ceil(n / 7), date = addDays(c.start, k * 7);
+  return { date, toMine: ((k % 2) + 2) % 2 === 0 };
+}
