@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.25';
-import { createStore, DEMO } from './store.js?v=1.25';
-import * as DBX from './dropbox.js?v=1.25';
+import * as L from './logic.js?v=1.26';
+import { createStore, DEMO } from './store.js?v=1.26';
+import * as DBX from './dropbox.js?v=1.26';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.25';
+export const VERSION = '1.26';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], tripinfo: [], passports: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -487,7 +487,7 @@ function viewTrip(id) {
   const chip = (k, l) => { const n = k === 'all' ? ideas.length : ideas.filter(x => x.kind === k).length; return `<button class="chip ${f === k ? 'on' : ''}" data-act="ifilter" data-f="${k}">${l}${n ? ' ' + n : ''}</button>`; };
   return `<div class="wrap">
   <div class="dhead c-slate" style="color:var(--ink)">
-    <div class="dtop"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><button class="iconbtn" data-act="go" data-to="#/event/${e.id}" aria-label="Edit trip dates">${I.edit}</button></div>
+    <div class="dtop"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><div style="display:flex;gap:8px"><button class="iconbtn" data-act="printopts" data-id="${e.id}" aria-label="Print or save PDF" style="font-size:20px">🖨</button><button class="iconbtn" data-act="go" data-to="#/event/${e.id}" aria-label="Edit trip dates">${I.edit}</button></div></div>
     <div><div class="sub" style="font-weight:700">${esc(tripDates(e, t))}</div><h1 class="hd" style="margin:2px 0 0;font-size:28px;line-height:1.08">${esc(e.title)}</h1></div>
     <button class="tflag" data-act="flagedit" data-id="${e.id}" aria-label="Trip flag">${tripFlag(e) ? `<span>${esc(tripFlag(e))}</span>` : '<span class="noflag">🏳️ Add a flag</span>'}</button>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(e, t))}</span>${e.visibility === 'private' ? '<span class="pill" style="background:#fff;color:var(--ink)">Just me</span>' : ''}${e.away ? '<span class="pill" style="background:#fff;color:var(--ink)">Reminders paused</span>' : ''}</div>
@@ -1188,6 +1188,58 @@ function todayCard(e) {
   return `<div class="lab">Next up</div><button class="box nextup" data-act="bkedit" data-id="${e.id}" data-bid="${next.id}"><span class="bkic">${BK[next.kind]?.ic || '📌'}</span><div style="flex:1;min-width:0;text-align:left"><div class="rt">${esc(bkTitle(next))}</div><div class="rs">${esc(bkWhen(next, t))}</div></div><span class="pill p-soon">${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : 'in ' + n + ' days'}</span></button>`;
 }
 
+// ---------- print / PDF (v1.26) ----------
+const PRINT_INC = [['refs', 'Booking refs', true], ['costs', 'Costs & what\'s owing', false], ['plans', 'Day plans & notes', true], ['ins', 'Insurance & emergency numbers', true], ['pp', 'Passports & visas (expiry dates)', true], ['ppno', 'Passport numbers', false], ['notes', 'Trip notes', false]];
+const printOpts = () => S.popts || (S.popts = { kind: 'full', d: '', inc: Object.fromEntries(PRINT_INC.map(([k, , on]) => [k, on])) });
+function printSheet(sh) {
+  const o = printOpts(), e = findEv(sh.id), days = e ? buildDays(e, bookingsOf(e.id), tinfo(e.id).dayNotes || {}) : [];
+  return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Print or save PDF" data-stop><div class="grab"></div><h2>Print / save as PDF</h2>
+  <div class="bktypes pkinds">${[['full', '📖', 'Full itinerary'], ['day', '📅', 'One day'], ['wallet', '💳', 'Wallet card']].map(([k, ic, l]) => `<button type="button" class="${o.kind === k ? 'on' : ''}" data-act="prkind" data-v="${k}"><span>${ic}</span>${l}</button>`).join('')}</div>
+  ${o.kind === 'day' ? `<div class="grp"><label for="pr-d">Which day</label><select id="pr-d" class="field" data-change="pday">${days.map(d => `<option value="${d.date}" ${(o.d || days.find(x => x.date >= T())?.date || days[0]?.date) === d.date ? 'selected' : ''}>${d.n ? 'Day ' + d.n + ' · ' : ''}${esc(L.niceDate(d.date, T()))}</option>`).join('')}</select></div>` : ''}
+  <div class="lab" style="margin:12px 2px 6px">Include</div>
+  <div class="box">${PRINT_INC.filter(([k]) => o.kind !== 'wallet' || !['plans', 'notes', 'costs'].includes(k)).map(([k, l]) => `<div class="row"><span class="rt" style="flex:1">${l}${k === 'ppno' ? '<div class="rs">Off unless you need it. Anyone holding the paper can read it.</div>' : ''}</span><button class="switch ${o.inc[k] ? 'on' : ''}" data-act="pinc" data-v="${k}" aria-label="${l}" aria-pressed="${!!o.inc[k]}"><i></i></button></div>`).join('')}</div>
+  <div class="hint" style="margin-top:8px">Next screen shows a preview. Tap Print, then choose “Save as PDF” to keep a copy or share it.</div>
+  <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dopreview">Preview</button></div></div></div>`;
+}
+const pInsurance = (e, o) => { const i = tinfo(e.id).insurance; if (!o.inc.ins || !i?.type || i.type === 'none') return '';
+  return `<div class="pbox"><h3>🛡️ Travel insurance</h3><p><b>${esc(i.insurer || i.card || '')}</b>${i.type === 'card' && i.card && i.insurer ? ` (${esc(i.card)})` : ''}${i.policy ? ` · ${i.type === 'card' ? 'Ref' : 'Policy'} ${esc(i.policy)}` : ''}</p>${i.emergency ? `<p class="pbig">📞 24/7 emergency: <b>${esc(i.emergency)}</b></p>` : ''}${i.claims ? `<p>Claims: ${esc(i.claims)}</p>` : ''}${i.who?.length ? `<p>Covers: ${esc(i.who.map(k => PEOPLE_ALL[k]).join(', '))}</p>` : ''}</div>`; };
+const pPassports = (e, o) => { if (!o.inc.pp || !isOverseas(e)) return ''; const t = T();
+  return `<div class="pbox"><h3>🛂 Passports &amp; entry</h3><table class="ptab"><tr><th>Who</th>${o.inc.ppno ? '<th>Number</th>' : ''}<th>Expires</th><th>Visas / entry</th></tr>${travellers(e).map(k => { const p = ppOf(k);
+    return `<tr><td>${esc(PEOPLE_ALL[k])}</td>${o.inc.ppno ? `<td>${esc(p.number || '–')}</td>` : ''}<td>${p.expiry ? esc(L.shortDate(p.expiry, t)) : '–'}</td><td>${esc((p.permits || []).map(x => permitTxt(x, t)).join('; ') || '–')}</td></tr>`; }).join('')}</table></div>`; };
+const pRow = (b, o, t) => `<tr><td>${BK[b.kind]?.ic || ''}</td><td><b>${esc(bkTitle(b))}</b>${b.from && b.kind !== 'flight' ? `<br><small>${esc(b.from)}${b.to ? ' → ' + esc(b.to) : ''}</small>` : ''}${b.kind === 'flight' && (b.cabinClass || bagTxt(b) || b.depTerminal) ? `<br><small>${esc([b.depTerminal && 'Terminal ' + b.depTerminal, b.cabinClass, bagTxt(b) && '🧳 ' + bagTxt(b)].filter(Boolean).join(' · '))}</small>` : ''}${b.pax ? `<br><small>👥 ${esc(b.pax)}</small>` : ''}</td><td>${esc(bkWhen(b, t))}</td>${o.inc.refs ? `<td class="pref">${esc(b.ref || '')}</td>` : ''}${o.inc.costs ? `<td class="num">${esc(fmtMoney(b.cost, b.currency))}${b.currency && b.currency !== 'AUD' && b.aud ? `<br><small>≈ $${Number(b.aud).toLocaleString('en-AU')}</small>` : ''}<br><small>${esc(BK_STATUS[b.status || 'booked'][0])}</small></td>` : ''}</tr>`;
+const pDay = (d, o) => `<div class="pday"><h4>${d.n ? 'Day ' + d.n + ' · ' : ''}${esc(L.niceDate(d.date, T()))}</h4>${d.items.length ? `<table class="ptl">${d.items.map(x => `<tr><td class="ptime">${x.time ? esc(time12(x.time)) : ''}</td><td>${x.ic}</td><td>${esc(x.text)}${x.sub ? `<br><small>${esc(x.sub)}</small>` : ''}</td></tr>`).join('')}</table>` : '<p class="pmuted">Free day</p>'}
+  ${o.inc.plans && d.plan ? `<p class="pplan">📝 ${esc(d.plan)}</p>` : ''}${!d.last ? `<p class="pnight">🌙 ${d.night ? 'Tonight: ' + esc(d.night) : 'No bed booked'}</p>` : ''}</div>`;
+function viewPrint(id) {
+  const e = findEv(id), o = printOpts(), t = T();
+  if (!e) return viewTrips();
+  const info = tinfo(e.id), bk = bookingsOf(e.id).sort(bkSort), days = buildDays(e, bk, o.inc.plans ? info.dayNotes || {} : {});
+  const head = `<div class="phead"><div class="pflag">${esc(tripFlag(e))}</div><div><h1>${esc(e.title)}</h1><p>${esc(tripDates(e, t))}${tripCountries(e).length ? ' · ' + esc(tripCountries(e).map(countryName).join(', ')) : ''}</p>${isOverseas(e) || info.who?.length ? `<p>👥 ${esc(travellers(e).map(k => PEOPLE_ALL[k]).join(', '))}</p>` : ''}</div></div>`;
+  const tbl = list => `<table class="ptab"><tr><th></th><th>Booking</th><th>When</th>${o.inc.refs ? '<th>Ref</th>' : ''}${o.inc.costs ? '<th class="num">Cost</th>' : ''}</tr>${list.map(b => pRow(b, o, t)).join('')}</table>`;
+  let doc;
+  if (o.kind === 'day') { const d = days.find(x => x.date === (o.d || days.find(y => y.date >= t)?.date || days[0]?.date)) || days[0];
+    const used = bk.filter(b => d && d.items.some(x => x.bid === b.id));
+    doc = `${head}${d ? pDay(d, o) : ''}${used.length ? `<h2>Today's bookings</h2>${tbl(used)}` : ''}${pInsurance(e, o)}`;
+  } else if (o.kind === 'wallet') {
+    const stays = bk.filter(b => b.kind === 'stay' || b.kind === 'cruise'), fl = bk.filter(b => b.kind === 'flight'), i = info.insurance;
+    const card = `<div class="wcard"><div class="wtop">${esc(tripFlag(e))} <b>${esc(e.title)}</b><span>${esc(tripDates(e, t).split(' · ')[0])}</span></div>
+      ${o.inc.ins && i?.emergency ? `<p class="wsos">📞 Emergency: <b>${esc(i.emergency)}</b><br><small>${esc(i.insurer || i.card || '')}${i.policy ? ' · ' + esc(i.policy) : ''}</small></p>` : ''}
+      ${fl.map(b => `<p>✈️ <b>${esc(b.flightNo || b.name)}</b> ${esc([b.from, b.to].filter(Boolean).join(' → '))}<br><small>${esc(bkWhen(b, t))}${b.depTerminal ? ' · T' + esc(b.depTerminal) : ''}${o.inc.refs && b.ref ? ' · Ref ' + esc(b.ref) : ''}</small></p>`).join('')}
+      ${stays.map(b => `<p>🏨 <b>${esc(b.name || '')}</b>${b.from ? `<br><small>${esc(b.from)}</small>` : ''}<br><small>${esc(bkWhen(b, t))}${o.inc.refs && b.ref ? ' · Ref ' + esc(b.ref) : ''}</small></p>`).join('')}
+      ${o.inc.pp && isOverseas(e) ? `<p><small>🛂 ${travellers(e).map(k => `${esc(PEOPLE_ALL[k])}${o.inc.ppno && ppOf(k).number ? ' ' + esc(ppOf(k).number) : ''}${ppOf(k).expiry ? ' (exp ' + esc(L.shortDate(ppOf(k).expiry, t)) + ')' : ''}`).join(' · ')}</small></p>` : ''}</div>`;
+    doc = `<p class="pmuted noprint">Two copies, cut on the dashed line and fold to fit a wallet.</p><div class="wpair">${card}${card}</div>`;
+  } else {
+    const groups = Object.keys(BK).map(k => [k, bk.filter(b => b.kind === k)]).filter(([, l]) => l.length);
+    const total = bk.reduce((a, b) => a + bkAud(b), 0), owing = bk.reduce((a, b) => a + bkOwing(b), 0);
+    doc = `${head}<div class="pgrid">${pInsurance(e, o)}${pPassports(e, o)}</div>
+      ${groups.map(([k, l]) => `<h2>${BK[k].ic} ${BK[k].label}${l.length > 1 && k !== 'tickets' ? 's' : ''}</h2>${tbl(l)}`).join('')}
+      ${o.inc.costs && bk.length ? `<p class="ptotal">Total ≈ AUD <b>${money(Math.round(total))}</b>${owing ? ` · still to pay ≈ <b>${money(Math.round(owing))}</b>` : ' · all paid'}</p>` : ''}
+      <h2 class="pbreak">📅 Day by day</h2>${days.map(d => pDay(d, o)).join('')}
+      ${o.inc.notes && e.trip?.notes ? `<h2>📝 Notes</h2><p class="pplan">${esc(e.trip.notes)}</p>` : ''}`;
+  }
+  return `<div class="pbar noprint"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><button class="chip" data-act="printopts" data-id="${e.id}">Options</button><button class="btn terra" data-act="doprint">🖨 Print / Save PDF</button></div>
+  <div class="pdoc pk-${o.kind}">${doc}<p class="pfoot">Made with TaskForce · ${esc(L.niceDate(t, t))}</p></div>`;
+}
+
 // ---------- hobbies (v1.05) ----------
 const HEX = { terra: '#C8553D', slate: '#3D5A6C', wattle: '#E9C46A', gum: '#6B8F47', ochre: '#A0703C', ink: '#1F2544' };
 const DEFAULT_HOBBIES = [{ id: 'video', name: 'Video editing', color: 'slate', icon: 'film' }];
@@ -1509,6 +1561,7 @@ function sheetHtml() {
   if (sh.type === 'bk') return bkSheet(sh);
   if (sh.type === 'permit') return permitSheet(sh);
   if (sh.type === 'flag') return flagSheet(sh);
+  if (sh.type === 'print') return printSheet(sh);
   if (sh.type === 'bkimport') return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Import bookings" data-stop><div class="grab"></div><h2>Import bookings</h2>
   <div class="hint" style="margin-top:4px;font-size:13px">Paste an import code (for example one Claude made from your e-tickets). Bookings already on this trip are skipped.</div>
   <div class="grp"><textarea id="imp-t" class="field" style="min-height:140px;font-family:monospace;font-size:12px" placeholder='[{"kind":"flight", …}]'></textarea></div>
@@ -1641,7 +1694,11 @@ function render() {
   }
   const y = S.keepScroll ? window.scrollY : 0;
   const kept = keepTyping();
+  // v1.26: a sheet that's redrawn (tapping Paid, a type, a switch…) keeps its scroll place and doesn't slide in again.
+  const oldSheet = $app.querySelector('.sheet'), sheetY = oldSheet ? oldSheet.scrollTop : 0, sheetKind = oldSheet?.getAttribute('aria-label');
   $app.innerHTML = html + sheetHtml();
+  const newSheet = $app.querySelector('.sheet');
+  if (oldSheet && newSheet && newSheet.getAttribute('aria-label') === sheetKind) { newSheet.classList.add('still'); newSheet.closest('.scrim')?.classList.add('still'); newSheet.scrollTop = sheetY; }
   restoreTyping(kept);
   if (S.keepScroll) window.scrollTo(0, y); S.keepScroll = false;
   afterRender(v, parts, params);
@@ -1669,6 +1726,7 @@ function buildView(v, parts, params) {
   else if (v === 'goal') html = viewGoal(parts[1]);
   else if (v === 'pack') html = viewPack(parts[1]);
   else if (v === 'passports') html = viewPassports();
+  else if (v === 'print') html = viewPrint(parts[1]);
   else if (v === 'plist') html = viewPlist(parts[1]);
   else if (v === 'event') html = viewEventEdit(parts[1] && parts[1] !== 'new' ? parts[1] : null, params);
   else html = viewHome();
@@ -1841,6 +1899,11 @@ document.addEventListener('click', async ev => {
       S.sheet = null; await store.saveDoc('passports', sh.k, { permits: list }); rerender(); toast('Saved', permitTxt(x, T())); break; }
     case 'permitdel': { const sh = S.sheet; if (!confirm('Delete this visa / permit?')) break; const list = clone(ppOf(sh.k).permits || []); list.splice(sh.i, 1);
       S.sheet = null; await store.saveDoc('passports', sh.k, { permits: list }); rerender(); break; }
+    case 'printopts': printOpts(); S.sheet = { type: 'print', id }; rerender(); break;
+    case 'prkind': printOpts().kind = el.dataset.v; rerender(); break;
+    case 'pinc': { const o = printOpts(), k = el.dataset.v; o.inc[k] = !o.inc[k]; if (k === 'ppno' && o.inc.ppno) o.inc.pp = true; if (k === 'pp' && !o.inc.pp) o.inc.ppno = false; rerender(); break; }
+    case 'dopreview': { const sh = S.sheet, d = document.getElementById('pr-d'); if (d) printOpts().d = d.value; S.sheet = null; if (location.hash === '#/print/' + sh.id) rerender(); else location.hash = '#/print/' + sh.id; break; }
+    case 'doprint': window.print(); break;
     case 'flagedit': { const e = findEv(id); S.sheet = { type: 'flag', id, countries: [...tripCountries(e)], flag: e?.trip?.flag || '' }; rerender(); break; }
     case 'flagpick': { const sh = S.sheet, c = el.dataset.c; sh.flag = document.getElementById('fl-e')?.value.trim() ?? sh.flag; const q = document.getElementById('fl-q')?.value || '';
       if (sh.countries.includes(c)) sh.countries = sh.countries.filter(x => x !== c); else if (sh.countries.length < 4) sh.countries.push(c); else { toast('Up to 4 countries', ''); break; }
@@ -2144,6 +2207,7 @@ document.addEventListener('change', async ev => {
     case 'gfield': { const k = el.dataset.k, num = ['days', 'cost', 'saved'].includes(k); let v = num ? (el.value === '' ? null : Number(el.value)) : el.value.trim();
       if (k === 'name' && !v) { toast('A goal needs a name', ''); rerender(); break; } await store.saveDoc('goals', el.dataset.id, { [k]: v }); break; }
     case 'bkcur': syncBkSheet(); rerender(); break;
+    case 'pday': printOpts().d = el.value; break;
     case 'tfile': {
       const file = el.files?.[0]; el.value = ''; if (!file) break;
       const tid = el.dataset.id, fk = el.dataset.for, isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
