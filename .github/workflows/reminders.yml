@@ -1,4 +1,3 @@
-yaml
 name: TaskForce reminders
 on:
   schedule:
@@ -24,31 +23,3 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           TEST: ${{ github.event.inputs.test || 'false' }}
-
-3. Add the keep-alive job
-
-Go back to the Code tab and choose Add file > Create new file again.
-Name it:
-.github/workflows/keepalive.yml
-Paste this in, then commit:
-yaml
-name: Keep reminders switched on
-# GitHub pauses hourly jobs in repos with no activity for 60 days. This makes a tiny commit each month.
-on:
-  schedule:
-    - cron: '23 3 1 * *'
-  workflow_dispatch:
-permissions:
-  contents: write
-jobs:
-  keepalive:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive.txt
-          git config user.name "TaskForce bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add .github/keepalive.txt
-          git commit -m "Keep reminders running" || echo "nothing to commit"
-          git push
