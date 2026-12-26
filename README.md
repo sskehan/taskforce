@@ -1,4 +1,4 @@
-# TaskForce v1.31
+# TaskForce v1.32
 
 Your home, sorted. A shared household app for Shaun and Lyndsey: to-dos and reminders (replacing the Household Chores list in Microsoft To Do), projects and hobbies, a family calendar, and trips with packing lists that Emma and Alex can tick off on their own phones.
 
@@ -6,7 +6,7 @@ Five tabs: **Home · To Do · Projects · Trips · Calendar**
 
 - **To Do**: repeating to-dos on a fixed schedule (cleaning, sheets) or from when they were last done (charging, worming, car cleans). **Items** that wear out (filters, wiper blades) track when they were fitted, with **Still good** to push a replacement back. Everything Microsoft To Do does: steps, My Day, star, due dates, repeats, assign, notes, photo, who added it. Plus a home score, overdue catch-up without piles of copies, per-item reminder repeats and full history.
 - **Projects**: house jobs and hobbies (e.g. video editing). Estimates in hours/days/weeks, tasks with due dates, work sessions on the calendar, materials and costs, "get ready" reminders, time log with estimate vs actual. Hobby projects can be ongoing, and any project can be "Just me".
-- **Trips**: every Holiday event becomes a trip with a countdown, ideas board (👍 from each of you), budget and notes. **Goals** for dream trips with a "Worth it?" score, savings progress and **Make it a trip**. **Packing** lists per person (Shaun & Lyndsey, Brooke, Emma, Alex) plus a shared **Camping gear** list with on-grid / off-grid items.
+- **Trips**: every Holiday or Day Trip event becomes a trip with a countdown, ideas board (👍 from each of you), budget and notes. **Goals** for dream trips with a "Worth it?" score, savings progress and **Make it a trip**. **Packing** lists per person (Shaun & Lyndsey, Brooke, Emma, Alex) plus a shared **Camping gear** list with on-grid / off-grid items, a **Day trips & picnics** gear list, and any gear lists you add with **+ New list**.
 - **Calendar**: month and agenda views of to-dos, events, project sessions and trips. Events can repeat, remind you, be private, or mark someone as away (which pauses their to-do reminders).
 - **Backups**: automatic to Dropbox, or to a file.
 
@@ -123,6 +123,7 @@ Each update comes as a zip of only the changed files. Extract it, upload the fil
 | 1.29 | Fix: phones re-link for push reminders every time the app opens (reminders had stopped because the phones had dropped off); Settings shows when this phone was last linked; reminder log shows who each push went to; booking type Tickets renamed 🎢 Attractions |
 | 1.30 | Reminders: the phone's link is re-checked every time TaskForce comes to the front, dead links are replaced, and Home warns if reminders are off; Settings shows the last reminder delivered and how often the link was lost; a reminder that reaches no phone is tried again instead of being ticked off; the Sunday summary still arrives if GitHub runs late; GitHub jobs moved to Node 22 |
 | 1.31 | Privacy: people are matched by Firebase User UID instead of email; example starter list; database rules no longer kept in the repo |
+| 1.32 | **Day Trip** event type (one day, simpler trip page, no insurance or passport warnings); **Day trips & picnics** gear list; **+ New list** for your own gear lists; day trips can use day trip gear, camping gear or both; fix: tick boxes now show in the add-lists pop-up |
 
 ## Files
 | File | What it is |

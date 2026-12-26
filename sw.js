@@ -1,6 +1,6 @@
 // TaskForce service worker: offline cache + push reminders.
-const CACHE = 'taskforce-1.31';
-const SHELL = ['./', './index.html', './styles.css?v=1.31', './app.js?v=1.31', './logic.js?v=1.31', './store.js?v=1.31', './dropbox.js?v=1.31', './seed.js', './firebase-config.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/badge-96.png'];
+const CACHE = 'taskforce-1.32';
+const SHELL = ['./', './index.html', './styles.css?v=1.32', './app.js?v=1.32', './logic.js?v=1.32', './store.js?v=1.32', './dropbox.js?v=1.32', './seed.js', './firebase-config.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/badge-96.png'];
 
 self.addEventListener('install', e => {
   // Cache each file on its own, so one missing file can't stop the app installing.

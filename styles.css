@@ -442,3 +442,8 @@ input[type=date],input[type=time]{min-width:0;max-width:100%}
 .plkinds .lg{width:10px;height:10px;border-radius:3px;display:inline-block}
 @page land{size:A4 landscape;margin:8mm}
 @media print{.pdoc.pk-planner{padding:0;max-width:none;overflow:visible}.planpage{min-width:0}.plgrid td{height:calc(138mm / var(--rows))}.plnotes{min-height:24mm}}
+/* v1.32: show the tick boxes in pop-up lists, and scroll long pop-ups instead of squashing them */
+.sheet>*{flex-shrink:0}
+.row .cb{width:22px;height:22px;border:2px solid #B7B0A0;border-radius:7px;flex:none;background:#fff;color:#fff;display:flex;align-items:center;justify-content:center}
+.row .cb.on{background:var(--gum-d);border-color:var(--gum-d)}
+.row .cb svg{width:14px;height:14px;display:none}.row .cb.on svg{display:block}

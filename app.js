@@ -1,9 +1,9 @@
-import * as L from './logic.js?v=1.31';
-import { createStore, DEMO } from './store.js?v=1.31';
-import * as DBX from './dropbox.js?v=1.31';
+import * as L from './logic.js?v=1.32';
+import { createStore, DEMO } from './store.js?v=1.32';
+import * as DBX from './dropbox.js?v=1.32';
 import { DEFAULT_CATEGORIES } from './seed.js';
 
-export const VERSION = '1.31';
+export const VERSION = '1.32';
 const store = createStore();
 const S = { me: null, jobs: [], history: [], projects: [], events: [], goals: [], packs: [], packlists: [], doneJobs: [], tripinfo: [], passports: [], cal: null, edProj: null, edEv: null, settings: { categories: DEFAULT_CATEGORIES, defaultTime: '18:00' }, filter: 'all', search: null, loaded: false, sheet: null, pending: null, editing: null };
 const $app = document.getElementById('app');
@@ -459,16 +459,25 @@ const pNext = p => (p.sessions || []).filter(x => x.date >= T()).sort((a, b) => 
 const money = n => n || n === 0 ? '$' + Number(n).toLocaleString('en-AU', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) : '';
 const time12 = t => { if (!t) return ''; let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return `${h}:${String(m).padStart(2, '0')} ${ap}`; };
 const visibleEvents = () => S.events.filter(e => e.visibility !== 'private' || e.owner === S.me?.key);
-const evTypes = () => S.settings.eventTypes && S.settings.eventTypes.length ? S.settings.eventTypes : ['Holiday', 'Leave', 'Hobby', 'Appointment'];
-const evIcon = e => ({ Holiday: 'plane', Leave: 'plane', Hobby: 'film', Appointment: 'event' }[e.type] || 'event');
+// v1.32: Day Trip is a built-in type, so it's added after Holiday even if you've saved your own types.
+const isDayType = x => /^day[\s-]?trips?$/i.test(String(x || '').trim());
+const evTypes = () => {
+  const list = S.settings.eventTypes && S.settings.eventTypes.length ? S.settings.eventTypes : ['Holiday', 'Leave', 'Hobby', 'Appointment'];
+  if (list.some(isDayType)) return list;
+  const i = list.indexOf('Holiday') + 1;
+  return [...list.slice(0, i), 'Day Trip', ...list.slice(i)];
+};
+const evIcon = e => isDayType(e.type) ? 'car' : ({ Holiday: 'plane', Leave: 'plane', Hobby: 'film', Appointment: 'event' }[e.type] || 'event');
 // ---------- trips (v1.11) ----------
 const IDEA_KINDS = [['do', 'Do'], ['eat', 'Eat'], ['stay', 'Stay'], ['day', 'Day trip'], ['other', 'Other']];
-const isTrip = e => e.type === 'Holiday';
+const isDay = e => isDayType(e?.type);
+const isTrip = e => e.type === 'Holiday' || isDay(e);
 const trips = () => visibleEvents().filter(isTrip);
 const tripEnd = e => e.endDate && e.endDate > e.date ? e.endDate : e.date;
 const tripDays = e => L.daysBetween(e.date, tripEnd(e)) + 1;
 const tripWhen = (e, t) => {
   if (t < e.date) { const n = L.daysBetween(t, e.date); return n === 1 ? 'Tomorrow!' : `${n} days to go`; }
+  if (t === e.date && tripDays(e) === 1) return 'Today!';
   if (t <= tripEnd(e)) return `On now · day ${L.daysBetween(e.date, t) + 1} of ${tripDays(e)}`;
   return 'Finished';
 };
@@ -499,9 +508,9 @@ function viewTrips() {
   ${segs}
   ${goalsBody()}
   </div>${nav()}<button class="fab" data-act="newgoal" aria-label="Add goal">${I.plus}</button>`;
-  return `<div class="wrap"><div class="top"><div><div class="sub">Holidays &amp; ideas</div><h1>Trips</h1></div></div>
+  return `<div class="wrap"><div class="top"><div><div class="sub">Holidays, day trips &amp; ideas</div><h1>Trips</h1></div></div>
   ${segs}
-  ${list.length ? `<div class="list">${list.map(e => tripCard(e, t)).join('')}</div>` : `<div class="empty">${f === 'up' ? 'No trips planned yet. Tap + to add one. Any Calendar event set as a Holiday shows up here too.' : 'Past trips will show here.'}</div>`}
+  ${list.length ? `<div class="list">${list.map(e => tripCard(e, t)).join('')}</div>` : `<div class="empty">${f === 'up' ? 'No trips planned yet. Tap + to add one. Any Calendar event set as a Holiday or Day Trip shows up here too.' : 'Past trips will show here.'}</div>`}
   </div>${nav()}<button class="fab" data-act="go" data-to="#/event/new?type=Holiday" aria-label="Add trip">${I.plus}</button>`;
 }
 
@@ -509,6 +518,9 @@ function viewTrip(id) {
   if (S.ttabFor !== id) { S.ttab = 'Overview'; S.ttabFor = id; }
   const e = findEv(id), t = T();
   if (!e || !canSee(e)) return `<div class="wrap"><div class="top"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button></div><div class="empty">That trip has been deleted.</div></div>${nav()}`;
+  // v1.32: day trips get a simpler page (Days and Bookings only show if something is booked).
+  const simple = isDay(e) && !bookingsOf(e.id).length, tabs = simple ? ['Overview', 'Ideas', 'Pack'] : ['Overview', 'Days', 'Bookings', 'Ideas', 'Pack'];
+  if (!tabs.includes(S.ttab)) S.ttab = 'Overview';
   const tr = e.trip || {}, ideas = tr.ideas || [], f = S.ifilter || 'all', me = S.me.key;
   const shown = ideas.map((x, i) => ({ ...x, i })).filter(x => f === 'all' || x.kind === f);
   const cost = ideaCost(e), budget = Number(tr.budget) || 0;
@@ -519,13 +531,13 @@ function viewTrip(id) {
   const chip = (k, l) => { const n = k === 'all' ? ideas.length : ideas.filter(x => x.kind === k).length; return `<button class="chip ${f === k ? 'on' : ''}" data-act="ifilter" data-f="${k}">${l}${n ? ' ' + n : ''}</button>`; };
   return `<div class="wrap">
   <div class="dhead c-slate" style="color:var(--ink)">
-    <div class="dtop"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><div style="display:flex;gap:8px"><button class="iconbtn" data-act="printopts" data-id="${e.id}" aria-label="Print or save PDF" style="font-size:20px">🖨</button><button class="iconbtn" data-act="go" data-to="#/event/${e.id}" aria-label="Edit trip dates">${I.edit}</button></div></div>
+    <div class="dtop"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><div style="display:flex;gap:8px">${simple ? '' : `<button class="iconbtn" data-act="printopts" data-id="${e.id}" aria-label="Print or save PDF" style="font-size:20px">🖨</button>`}<button class="iconbtn" data-act="go" data-to="#/event/${e.id}" aria-label="Edit trip dates">${I.edit}</button></div></div>
     <div><div class="sub" style="font-weight:700">${esc(tripDates(e, t))}</div><h1 class="hd" style="margin:2px 0 0;font-size:28px;line-height:1.08">${esc(e.title)}</h1></div>
-    <button class="tflag" data-act="flagedit" data-id="${e.id}" aria-label="Trip flag">${tripFlag(e) ? `<span>${esc(tripFlag(e))}</span>` : '<span class="noflag">🏳️ Add a flag</span>'}</button>
+    ${isDay(e) && !tripFlag(e) ? '' : `<button class="tflag" data-act="flagedit" data-id="${e.id}" aria-label="Trip flag">${tripFlag(e) ? `<span>${esc(tripFlag(e))}</span>` : '<span class="noflag">🏳️ Add a flag</span>'}</button>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(e, t))}</span>${e.visibility === 'private' ? '<span class="pill" style="background:#fff;color:var(--ink)">Just me</span>' : ''}${e.away ? '<span class="pill" style="background:#fff;color:var(--ink)">Reminders paused</span>' : ''}</div>
   </div>
-  <div class="seg tripseg" style="margin-top:12px">${['Overview', 'Days', 'Bookings', 'Ideas', 'Pack'].map(x => `<button class="${(S.ttab || 'Overview') === x ? 'on' : ''}" data-act="ttab" data-v="${x}">${x}</button>`).join('')}</div>
-  ${(S.ttab || 'Overview') === 'Overview' ? `<div class="box" style="margin-top:14px"><label class="row"><span class="rt" style="flex:0 0 auto">Where</span><input class="field" style="flex:1;margin-left:10px" value="${esc(tr.where || '')}" placeholder="e.g. Tokyo &amp; Kyoto" maxlength="60" data-change="twhere" data-id="${e.id}"></label>
+  <div class="seg tripseg" style="margin-top:12px">${tabs.map(x => `<button class="${(S.ttab || 'Overview') === x ? 'on' : ''}" data-act="ttab" data-v="${x}">${x}</button>`).join('')}</div>
+  ${(S.ttab || 'Overview') === 'Overview' ? `<div class="box" style="margin-top:14px"><label class="row"><span class="rt" style="flex:0 0 auto">Where</span><input class="field" style="flex:1;margin-left:10px" value="${esc(tr.where || '')}" placeholder="${isDay(e) ? 'e.g. Bathurst' : 'e.g. Tokyo &amp; Kyoto'}" maxlength="60" data-change="twhere" data-id="${e.id}"></label>
   <label class="row"><span class="rt" style="flex:0 0 auto">Budget</span><input class="field" style="flex:1;margin-left:10px" type="number" min="0" step="1" value="${budget || ''}" placeholder="$" data-change="tbudget" data-id="${e.id}"></label></div>` : ''}
   ${tripTabs(e)}
   </div>${nav()}`;
@@ -643,6 +655,21 @@ const CAMP_STARTER = {
 };
 // All camping gear (including the kids' swag, tent etc.) is on Shaun's list; everyone else packs only their own things.
 const CAMP_WHO = [{ key: 'camp', name: 'Camping gear', packer: 'shaun' }];
+// ---------- gear lists (v1.32): Day trips & picnics, plus any lists you add ----------
+const GEAR_CATS = ['Cooking', 'Power & cooling', 'Picnic gear', 'Comfort', 'Health', 'Food', 'Before we go', 'Other'];
+const DAY_LIST = { key: 'day', name: 'Day trips & picnics', packer: 'shaun' };
+const DAY_STARTER = [
+  ...ci('Cooking', '', 'Nomadiq BBQ', '4kg gas bottle (for the Nomadiq)', 'Gas hose & regulator', 'Single burner gas BBQ', 'Butane gas canisters (for the single burner)', 'Lighter', 'Tongs & BBQ tools', 'BBQ cleaning gear'),
+  ...ci('Power & cooling', '', 'Bushmaster fridge & cable', 'Bluetti power station & bag', '12V charging cables', 'Ice bricks'),
+  ...ci('Picnic gear', '', 'Plates', 'Cups', 'Cutlery', 'Chopping board & knife', 'Paper towels', 'Wipes', 'Rubbish bags'),
+  ...ci('Comfort', '', 'Picnic rug', 'Camping chairs', 'Shade shelter', 'Jumpers'),
+  ...ci('Health', '', 'Sunscreen', 'Hats', 'Insect repellent', 'First aid kit', 'Medications'),
+  ...ci('Food', '', 'Food and drinks packed (Lyndsey, see LyndSync)'),
+  ...ci('Before we go', '', 'Check for a total fire ban', 'Check gas levels', 'Bluetti charged', 'Fridge cold')];
+const gearLists = () => S.packlists.filter(x => x.kind === 'gear').sort((a, b) => (b.listKey === 'day') - (a.listKey === 'day') || String(a.name).localeCompare(String(b.name)));
+// A fixed id, so two phones setting it up at once can't make two copies.
+async function ensureDayList() { if (!listFor('day', 'gear')) await store.saveDoc('packlists', 'gear-day', { listKey: 'day', kind: 'gear', name: DAY_LIST.name, packer: DAY_LIST.packer, items: DAY_STARTER }); }
+const listStyle = x => x.listKey === 'camp' || (x.kind === 'camping' && !x.tripId) ? 'camping' : x.kind === 'gear' ? 'gear' : '';
 const powerOk = (i, power) => !i.power || i.power === power;
 const POWER_TXT = { on: 'On-grid only', off: 'Off-grid only' };
 async function ensureCampLists() { for (const w of CAMP_WHO) if (!listFor(w.key, 'camping')) await store.saveDoc('packlists', null, { listKey: w.key, kind: 'camping', name: w.name, packer: w.packer, items: CAMP_STARTER[w.key] }); }
@@ -678,14 +705,14 @@ const AUTO_TAGS = [[/passport(s)?$|^passports|travel insurance|travel adapter|fo
 const packerName = k => PEOPLE_ALL[k] || person(k).name;
 
 // Groups in a list: the standard ones in order, then any of your own groups, then Other.
-function packGroups(items, camp) {
-  const cats = camp ? CAMP_CATS : TRAVEL_CATS;
-  const custom = [...new Set(items.map(x => x.cat).filter(c => c && !PACK_CATS.includes(c)))].sort();
+function packGroups(items, style) {
+  const cats = style === 'camping' ? CAMP_CATS : style === 'gear' ? GEAR_CATS : TRAVEL_CATS;
+  const custom = [...new Set(items.map(x => x.cat).filter(c => c && !PACK_CATS.includes(c) && !cats.includes(c)))].sort();
   const order = [...cats.filter(c => c !== 'Other'), ...PACK_CATS.filter(c => !cats.includes(c) && c !== 'Other'), ...custom, 'Other'];
   return { cats: [...cats.filter(c => c !== 'Other'), ...custom, 'Other'], order };
 }
-function packItems(host, kind, id, items, checkable, camp) {
-  const { cats, order } = packGroups(items, camp);
+function packItems(host, kind, id, items, checkable, style) {
+  const camp = style === 'camping', { cats, order } = packGroups(items, style);
   const all = items.map((x, i) => ({ ...x, i })), skipped = checkable ? all.filter(x => x.skip) : [];
   const groups = order.map(c => ({ c, list: all.filter(x => !(checkable && x.skip)).filter(x => (x.cat && order.includes(x.cat) ? x.cat : 'Other') === c) })).filter(g => g.list.length);
   const dk = `data-k="${kind}" data-id="${id}"`;
@@ -696,7 +723,7 @@ function packItems(host, kind, id, items, checkable, camp) {
     + (skipped.length ? `<div class="lab">Not needed this trip <span>${skipped.length}</span></div><div class="box skipbox">${skipped.map(x => `<div class="step"><span class="dot"></span><span style="flex:1">${esc(x.text)}</span><button class="chip" data-act="pskip" ${dk} data-i="${x.i}">Bring back</button></div>`).join('')}</div>` : '')
     + `<div class="lab">Add item</div><div class="box"><form class="addstep addgrid" data-form="pitem" ${dk}>
       <input name="text" placeholder="e.g. Beach towel" aria-label="Item" maxlength="120" class="ag-text">
-      <select name="cat" class="field ag-sel" aria-label="Group">${cats.map(c => `<option ${c === (cats.includes(S.lastCat) ? S.lastCat : cats[camp ? 0 : 1]) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <select name="cat" class="field ag-sel" aria-label="Group">${cats.map(c => `<option ${c === (cats.includes(S.lastCat) ? S.lastCat : cats[style ? 0 : 1]) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <input name="qty" placeholder="Qty" aria-label="Quantity" maxlength="6" class="ag-qty">
       <button class="iconbtn ag-add" aria-label="Add item" style="box-shadow:none;background:var(--soft)">${I.plus}</button>
       ${camp && !checkable ? `<select name="power" class="field ag-text" aria-label="Power"><option value="">Both on-grid and off-grid</option><option value="on">On-grid only (powered site)</option><option value="off">Off-grid only</option></select>` : ''}</form></div>`;
@@ -710,6 +737,9 @@ function packingBody() {
   return `${nx ? `<div class="lab">Next trip</div>${nxp.length ? `<div class="list">${nxp.map(x => packCard(x)).join('')}</div>` : `<button class="card" data-act="go" data-to="#/trip/${nx.id}"><span class="badge c-slate">${I.trip}</span><div class="ct"><div class="t">${esc(nx.title)}</div><div class="s">No packing lists yet. Tap to add them.</div></div></button>`}` : ''}
   <div class="lab">Saved lists <span>used for each new trip</span></div>
   <div class="box">${PACK_WHO.map(w => { const l = listFor(w.key); return l ? `<button class="row" data-act="go" data-to="#/plist/${l.id}"><span class="badge sm c-wattle">${I.trip}</span><div style="flex:1"><div class="rt">${esc(l.name)}</div><div class="rs">${(l.items || []).length} items · packed by ${esc(packerName(l.packer))}</div></div><span class="end">${I.right.replace('<svg', '<svg width="16" height="16"')}</span></button>` : ''; }).join('')}</div>
+  <div class="lab">Day trips &amp; picnics <span>gear lists</span></div>
+  <div class="box">${listFor('day', 'gear') ? '' : `<button class="row" data-act="daysetup"><span class="badge sm c-terra">🧺</span><div style="flex:1"><div class="rt">Set up day trip list</div><div class="rs">BBQs, fridge, Bluetti, picnic gear and more</div></div><span class="end">${I.plus.replace('<svg', '<svg width="16" height="16"')}</span></button>`}${gearLists().map(l => `<button class="row" data-act="go" data-to="#/plist/${l.id}"><span class="badge sm c-terra">🧺</span><div style="flex:1"><div class="rt">${esc(l.name)}</div><div class="rs">${(l.items || []).length} items · packed by ${esc(packerName(l.packer))}</div></div><span class="end">${I.right.replace('<svg', '<svg width="16" height="16"')}</span></button>`).join('')}
+  <button class="row" data-act="gearnew" style="color:var(--terra-d);font-weight:700">+ New list</button></div>
   <div class="lab">Camping <span>on-grid / off-grid</span></div>
   ${listFor('camp', 'camping') ? `<div class="box">${CAMP_WHO.map(w => { const l = listFor(w.key, 'camping'); return l ? `<button class="row" data-act="go" data-to="#/plist/${l.id}"><span class="badge sm c-gum">⛺</span><div style="flex:1"><div class="rt">${esc(l.name)}</div><div class="rs">${(l.items || []).length} items${w.key === 'camp' ? ` · ${(l.items || []).filter(i => i.power === 'off').length} off-grid only, ${(l.items || []).filter(i => i.power === 'on').length} on-grid only` : ''} · packed by ${esc(packerName(l.packer))}</div></div><span class="end">${I.right.replace('<svg', '<svg width="16" height="16"')}</span></button>` : ''; }).join('')}</div>`
     : `<button class="btn alt" style="box-shadow:none" data-act="campsetup">Set up camping lists</button><div class="hint" style="margin:8px 6px;text-align:center">Uses your old camp list: tents, kitchen box, Bluetti, fridge, firepit and more.</div>`}`;
@@ -720,7 +750,7 @@ function tripPackSection(e) {
   const ps = tripPacks(e.id);
   return `<div class="lab">Packing ${ps.length ? `<span>${ps.reduce((a, x) => a + packDone(x), 0)}/${ps.reduce((a, x) => a + packTotal(x), 0)} packed</span>` : ''}</div>
   ${ps.length ? `<div class="list">${ps.map(packCard).join('')}</div>` : ''}
-  <button class="row" data-act="packadd" data-id="${e.id}" style="color:var(--terra-d);font-weight:700;margin-top:${ps.length ? 8 : 0}px">${ps.length ? '+ Add another person\'s list' : '+ Add packing lists'}</button>`;
+  <button class="row" data-act="packadd" data-id="${e.id}" style="color:var(--terra-d);font-weight:700;margin-top:${ps.length ? 8 : 0}px">${ps.length ? isDay(e) ? '+ Add another list' : '+ Add another person\'s list' : '+ Add packing lists'}</button>`;
 }
 
 function viewPack(id) {
@@ -733,10 +763,10 @@ function viewPack(id) {
   <div class="dhead c-wattle" style="color:var(--ink)">
     <div class="dtop"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button>${S.me?.kid ? '' : `<button class="iconbtn" data-act="packdel" data-id="${x.id}" aria-label="Remove this list">${I.trash}</button>`}</div>
     <div><div class="sub" style="font-weight:700">${tripFlag(e) ? esc(tripFlag(e)) + ' ' : ''}${esc(trip.title || 'Trip')}${trip.where ? ' · ' + esc(trip.where) : ''}</div><h1 class="hd" style="margin:2px 0 0;font-size:28px;line-height:1.08">${esc(x.name)}</h1></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${trip.date ? `<span class="pill" style="background:#fff;color:var(--ink)">${esc(tripDates(tr, t))}</span><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(tr, t))}</span>` : ''}<span class="pill" style="background:#fff;color:var(--ink)">Packed by ${esc(packerName(x.packer))}</span>${x.kind === 'camping' ? `<span class="pill" style="background:#fff;color:var(--ink)">⛺ Camping · ${x.power === 'off' ? 'Off-grid' : 'On-grid'}</span>` : ''}${x.scope ? `<span class="pill" style="background:#fff;color:var(--ink)">${x.scope.intl ? '✈️ Overseas' : 'Domestic'}${x.scope.weather === 'warm' ? ' · ☀️ Warm' : x.scope.weather === 'cold' ? ' · ❄️ Cold' : ''}</span>` : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${trip.date ? `<span class="pill" style="background:#fff;color:var(--ink)">${esc(tripDates(tr, t))}</span><span class="pill" style="background:#fff;color:var(--ink)">${esc(tripWhen(tr, t))}</span>` : ''}<span class="pill" style="background:#fff;color:var(--ink)">Packed by ${esc(packerName(x.packer))}</span>${x.kind === 'camping' ? `<span class="pill" style="background:#fff;color:var(--ink)">⛺ Camping · ${x.power === 'off' ? 'Off-grid' : 'On-grid'}</span>` : ''}${x.scope && !(isDay(e) && (x.scope.weather || 'any') === 'any') ? `<span class="pill" style="background:#fff;color:var(--ink)">${[isDay(e) ? '' : x.scope.intl ? '✈️ Overseas' : 'Domestic', x.scope.weather === 'warm' ? '☀️ Warm' : x.scope.weather === 'cold' ? '❄️ Cold' : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
   </div>
   <div class="box" style="margin-top:14px;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>${d} of ${n} packed</b>${n && d === n ? '<span class="pill p-ok">All packed 🎉</span>' : ''}</div><div class="hbar"><span style="width:${n ? Math.round(d / n * 100) : 0}%;background:var(--gum-d)"></span></div></div>
-  ${packItems('pack', 'pack', x.id, x.items || [], true, x.listKey === 'camp')}
+  ${packItems('pack', 'pack', x.id, x.items || [], true, listStyle(x))}
   <div class="btns" style="margin-top:14px"><button class="btn alt" style="box-shadow:none" data-act="packreset" data-id="${x.id}">Untick all</button><button class="btn" data-act="packsave" data-id="${x.id}">Save as my list</button></div>
   ${S.me?.kid ? kidItinerary(e) + kidTripIdeas(e) : ''}
   ${S.me?.kid ? '' : `<div class="grp" style="margin-top:12px"><label for="pk-p">Who packs this list</label><select id="pk-p" class="field" data-change="packer" data-k="pack" data-id="${x.id}">${Object.entries(PEOPLE_ALL).map(([k, v]) => `<option value="${k}" ${x.packer === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`}
@@ -750,9 +780,11 @@ function viewPlist(id) {
   <div class="top"><button class="iconbtn" data-act="back" aria-label="Back">${I.back}</button><div style="flex:1;margin-left:12px"><div class="sub">Saved packing list</div><h1 style="font-size:24px">${esc(l.name)}</h1></div></div>
   <div class="hint" style="margin:0 6px 4px">${(l.items || []).length} items. Each new trip gets a fresh copy of this list.</div>
   ${l.kind === 'camping' ? `<div class="hint" style="margin:0 6px 6px">All the family's camping gear, packed by ${esc(packerName(l.packer))}. Items marked on-grid or off-grid only appear on trips of that type. Everyone else packs their own clothes and toiletries on their own list.</div>` : ''}
-  ${l.kind !== 'camping' ? `<div class="box" style="padding:12px 14px;margin-top:8px"><div class="rt" style="font-weight:700">Tags: only pack what the trip needs</div><div class="rs" style="margin:4px 0 10px">Tag items as <b>Overseas only</b>, <b>Warm</b> or <b>Cold</b> with the pencil. When you add lists to a trip you pick Domestic/Overseas and the weather, and tagged items that don't fit are left off.</div><button class="chip" data-act="autotag" data-id="${l.id}">Auto-tag common items</button></div>` : ''}
-  ${packItems('plist', 'plist', l.id, l.items || [], false, l.kind === 'camping')}
+  ${l.kind === 'gear' ? `<div class="hint" style="margin:0 6px 6px">Gear for a Day Trip. You can add it to a Holiday too. Food is planned in LyndSync.</div>` : ''}
+  ${!l.kind || l.kind === 'travel' ? `<div class="box" style="padding:12px 14px;margin-top:8px"><div class="rt" style="font-weight:700">Tags: only pack what the trip needs</div><div class="rs" style="margin:4px 0 10px">Tag items as <b>Overseas only</b>, <b>Warm</b> or <b>Cold</b> with the pencil. When you add lists to a trip you pick Domestic/Overseas and the weather, and tagged items that don't fit are left off.</div><button class="chip" data-act="autotag" data-id="${l.id}">Auto-tag common items</button></div>` : ''}
+  ${packItems('plist', 'plist', l.id, l.items || [], false, listStyle(l))}
   <div class="grp" style="margin-top:12px"><label for="pl-p">Who packs this list</label><select id="pl-p" class="field" data-change="packer" data-k="plist" data-id="${l.id}">${Object.entries(PEOPLE_ALL).map(([k, v]) => `<option value="${k}" ${l.packer === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+  ${l.kind === 'gear' ? `<div class="btns" style="margin-top:14px"><button class="btn alt" style="box-shadow:none" data-act="gearren" data-id="${l.id}">Rename list</button>${l.listKey === 'day' ? '' : `<button class="btn alt" style="box-shadow:none;color:var(--late-d)" data-act="geardel" data-id="${l.id}">Delete list</button>`}</div>` : ''}
   </div>${nav()}`;
 }
 
@@ -797,7 +829,7 @@ function startKid(me) {
 const INS_TYPES = { card: 'Credit card complimentary', paid: 'Paid policy', none: 'Not needed for this trip' };
 const tinfo = tid => S.tripinfo.find(x => x.id === tid) || { id: tid };
 const legsOf = tid => [...(tinfo(tid).legs || [])].sort((a, b) => ((a.depDate || '') + (a.depTime || '')).localeCompare((b.depDate || '') + (b.depTime || '')));
-const insMissing = e => !tinfo(e.id).insurance?.type;
+const insMissing = e => !isDay(e) && !tinfo(e.id).insurance?.type;
 async function saveInfo(tid, patch) { await store.saveDoc('tripinfo', tid, patch); }
 const telLink = n => n ? `<a href="tel:${esc(String(n).replace(/[^\d+]/g, ''))}" class="tel">${I.bell ? '📞 ' : ''}${esc(n)}</a>` : '';
 const webLink = u => u ? `<a href="${esc(/^https?:/i.test(u) ? u : 'https://' + u)}" target="_blank" rel="noopener" class="tel">🌐 ${esc(u.replace(/^https?:\/\//i, '').slice(0, 40))}</a>` : '';
@@ -901,7 +933,7 @@ const SL_KEYS = { sl: ['shaun', 'lyndsey'], brooke: ['brooke'], emma: ['emma'], 
 const isOverseas = e => { const i = tinfo(e.id); return i.overseas != null ? !!i.overseas : (e.trip?.countries || []).some(c => c !== 'AU') || tripPacks(e.id).some(x => x.scope?.intl); };
 const travellers = e => { const i = tinfo(e.id); if (i.who?.length) return i.who; const fromPacks = [...new Set(tripPacks(e.id).flatMap(x => SL_KEYS[x.listKey] || []))]; return fromPacks.length ? fromPacks : ['shaun', 'lyndsey']; };
 // Problems for a trip: missing passport, or it expires within 6 months after the return date.
-const ppProblems = e => { if (!isOverseas(e)) return []; const back = tripEnd(e);
+const ppProblems = e => { if (isDay(e) || !isOverseas(e)) return []; const back = tripEnd(e);
   return travellers(e).map(k => { const pp = ppOf(k), n = PEOPLE_ALL[k];
     if (!pp.expiry) return { k, msg: `${n}: no passport details` };
     const after = monthsBetween(back, pp.expiry);
@@ -1120,8 +1152,8 @@ function tripTabs(e) {
   const booked = Math.round(bookingsOf(e.id).reduce((a, b) => a + bkAud(b), 0)), ideas = ideaCost(e), used = booked + ideas;
   return `${tripVideoCard(e)}${todayCard(e)}${alertsBox(e)}${budget || used ? `<div class="minis" style="margin-top:10px"><div class="mini"><b>${budget ? money(budget) : '–'}</b><span>Budget</span></div><div class="mini"><b>${money(used)}</b><span>Booked + ideas</span></div><div class="mini"><b style="color:${budget && used > budget ? 'var(--late-d)' : 'var(--gum-d)'}">${budget ? money(Math.abs(budget - used)) : '–'}</b><span>${budget && used > budget ? 'Over' : 'Left'}</span></div></div>
   <div class="hint" style="margin:6px 6px 0">Booked ≈ AUD ${money(booked)} · Ideas ${money(ideas)}</div>` : ''}
-  ${passportSection(e)}
-  ${insuranceSection(e)}
+  ${isDay(e) ? '' : passportSection(e)}
+  ${isDay(e) ? '' : insuranceSection(e)}
   <div class="lab">Notes</div>
   <div class="box"><textarea class="notes" placeholder="Things to remember, tips, money plan…" data-change="tnotes" data-id="${e.id}" aria-label="Trip notes">${esc(tr.notes || '')}</textarea></div>
   ${e.notes ? `<div class="hint" style="margin:8px 6px">Calendar note: ${esc(e.notes)}</div>` : ''}
@@ -1175,6 +1207,7 @@ function flagSheet(sh) {
 // Entry permits: a traveller is covered for a country if they've saved a permit naming it, or it's marked not needed for the trip.
 const permitFor = (k, c, by) => (ppOf(k).permits || []).some(x => { const n = (x.country || '').toLowerCase().trim(), cn = countryName(c).toLowerCase(); return (n === c.toLowerCase() || n === cn || cn.startsWith(n + ' ') || (c === 'US' && /^(us|usa|america|united states)/.test(n)) || (c === 'GB' && /^(uk|england|britain|great britain)/.test(n))) && (!x.expiry || !by || x.expiry >= by); });
 function entryGaps(e) {
+  if (isDay(e)) return [];
   if (!isOverseas(e)) return [];
   const skip = tinfo(e.id).noEntry || [], who = travellers(e), by = tripEnd(e);
   return tripCountries(e).filter(c => c !== 'AU' && !skip.includes(c)).map(c => ({ c, who: who.filter(k => !permitFor(k, c, by)) })).filter(x => x.who.length);
@@ -1329,7 +1362,7 @@ async function copyTrip(sh) {
   const e = findEv(sh.id), off = L.daysBetween(e.date, sh.date), mv = d => d ? L.addDays(d, off) : d, inc = sh.inc;
   const tr = e.trip || {};
   const trip = inc.ideas ? { where: tr.where || '', budget: tr.budget || 0, notes: tr.notes || '', countries: tr.countries || [], flag: tr.flag || '', ideas: clone(tr.ideas || []).map(i => ({ ...i, votes: {} })) } : { countries: tr.countries || [] };
-  const nid = await store.saveDoc('events', null, { title: sh.title, type: 'Holiday', date: sh.date, endDate: e.endDate ? mv(e.endDate) : null, allDay: true, start: null, end: null, repeat: 'none', until: null,
+  const nid = await store.saveDoc('events', null, { title: sh.title, type: e.type || 'Holiday', date: sh.date, endDate: e.endDate ? mv(e.endDate) : null, allDay: true, start: null, end: null, repeat: 'none', until: null,
     visibility: e.visibility || 'shared', owner: S.me.key, away: !!e.away, remind: e.remind || 'none', notes: '', trip, copiedFrom: e.id, createdBy: S.me.key, createdAt: nowIso() });
   const info = tinfo(e.id), patch = {};
   if (inc.bk) patch.bookings = bookingsOf(e.id).map(b => ({ kind: b.kind, name: b.name || '', flightNo: b.flightNo || '', from: b.from || '', to: b.to || '', start: mv(b.start), startTime: b.startTime || '', end: mv(b.end), endTime: b.endTime || '',
@@ -1766,8 +1799,8 @@ function sheetHtml() {
   }
   if (sh.type === 'pitem') {
     const o = sh.k === 'pack' ? findPack(sh.id) : findList(sh.id); if (!o) return '';
-    const camp = sh.k === 'pack' ? o.listKey === 'camp' : o.kind === 'camping';
-    const { cats } = packGroups(o.items || [], camp);
+    const camp = listStyle(o) === 'camping';
+    const { cats } = packGroups(o.items || [], listStyle(o));
     const all = [...new Set([...cats, ...(sh.cat && !cats.includes(sh.cat) ? [sh.cat] : [])])];
     return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Edit item" data-stop>
     <div class="grab"></div><div><h2>Edit item</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(o.name)}</div></div>
@@ -1781,15 +1814,23 @@ function sheetHtml() {
   }
   if (sh.type === 'packadd') {
     const e = findEv(sh.id); if (!e) return ''; const have = new Set(tripPacks(e.id).map(x => x.listKey));
+    const day = isDay(e), scope = { intl: !day && sh.intl, weather: sh.weather };
+    const powerSeg = `<div class="seg"><button class="${sh.power !== 'off' ? 'on' : ''}" data-act="packpower" data-v="on">On-grid (powered site)</button><button class="${sh.power === 'off' ? 'on' : ''}" data-act="packpower" data-v="off">Off-grid</button></div>`;
+    const campRow = `<button class="row" ${have.has('camp') ? 'disabled style="opacity:.5"' : 'data-act="packpick" data-v="camp"'}><span class="cb ${sh.pick.includes('camp') || have.has('camp') ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">⛺ Camping gear</div><div class="rs">${have.has('camp') ? 'Already on this trip' : `${(listFor('camp', 'camping')?.items || CAMP_STARTER.camp).filter(i => powerOk(i, sh.power || 'on')).length} items for ${sh.power === 'off' ? 'off-grid' : 'on-grid'} · packed by ${esc(packerName(listFor('camp', 'camping')?.packer || 'shaun'))}`}</div></div></button>`;
+    const gearRow = (key, name, items, packer) => `<button class="row" ${have.has(key) ? 'disabled style="opacity:.5"' : `data-act="packpick" data-v="${esc(key)}"`}><span class="cb ${sh.pick.includes(key) || have.has(key) ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">🧺 ${esc(name)}</div><div class="rs">${have.has(key) ? 'Already on this trip' : `${items.filter(i => whenOk(i, scope)).length} items · packed by ${esc(packerName(packer))}`}</div></div></button>`;
+    const dl = listFor('day', 'gear');
+    const gearBox = `<div class="box">${gearRow('day', dl?.name || DAY_LIST.name, dl?.items || DAY_STARTER, dl?.packer || DAY_LIST.packer)}${gearLists().filter(l => l.listKey !== 'day').map(l => gearRow(l.listKey, l.name, l.items || [], l.packer)).join('')}${day ? campRow : ''}</div>${day && sh.pick.includes('camp') ? powerSeg : ''}`;
     return `<div class="scrim" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Add packing lists" data-stop>
-    <div class="grab"></div><div><h2>Who's going?</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(e.title)} · tick each list to add. Everyone gets a fresh copy of their saved list.</div></div>
-    <div class="seg"><button class="${sh.kind !== 'camping' ? 'on' : ''}" data-act="packkind" data-v="travel">Travel</button><button class="${sh.kind === 'camping' ? 'on' : ''}" data-act="packkind" data-v="camping">⛺ Camping</button></div>
-    <div class="seg"><button class="${!sh.intl ? 'on' : ''}" data-act="packscope" data-f="intl" data-v="">Domestic</button><button class="${sh.intl ? 'on' : ''}" data-act="packscope" data-f="intl" data-v="1">✈️ Overseas</button></div>
+    <div class="grab"></div><div><h2>${day ? 'What are you taking?' : "Who's going?"}</h2><div class="hint" style="margin-top:4px;font-size:13px">${esc(e.title)} · tick each list to add. ${day ? 'Each one is a fresh copy of your saved list.' : 'Everyone gets a fresh copy of their saved list.'}</div></div>
+    ${day ? gearBox : ''}
+    ${day ? '' : `<div class="seg"><button class="${sh.kind !== 'camping' ? 'on' : ''}" data-act="packkind" data-v="travel">Travel</button><button class="${sh.kind === 'camping' ? 'on' : ''}" data-act="packkind" data-v="camping">⛺ Camping</button></div>`}
+    ${day ? '' : `<div class="seg"><button class="${!sh.intl ? 'on' : ''}" data-act="packscope" data-f="intl" data-v="">Domestic</button><button class="${sh.intl ? 'on' : ''}" data-act="packscope" data-f="intl" data-v="1">✈️ Overseas</button></div>`}
     <div class="seg"><button class="${(sh.weather || 'any') === 'any' ? 'on' : ''}" data-act="packscope" data-f="weather" data-v="any">Any weather</button><button class="${sh.weather === 'warm' ? 'on' : ''}" data-act="packscope" data-f="weather" data-v="warm">☀️ Warm</button><button class="${sh.weather === 'cold' ? 'on' : ''}" data-act="packscope" data-f="weather" data-v="cold">❄️ Cold</button></div>
-    ${sh.kind === 'camping' ? `<div class="seg"><button class="${sh.power !== 'off' ? 'on' : ''}" data-act="packpower" data-v="on">On-grid (powered site)</button><button class="${sh.power === 'off' ? 'on' : ''}" data-act="packpower" data-v="off">Off-grid</button></div>
-    <div class="box"><button class="row" ${have.has('camp') ? 'disabled style="opacity:.5"' : 'data-act="packpick" data-v="camp"'}><span class="cb ${sh.pick.includes('camp') || have.has('camp') ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">⛺ Camping gear</div><div class="rs">${have.has('camp') ? 'Already on this trip' : `${(listFor('camp', 'camping')?.items || CAMP_STARTER.camp).filter(i => powerOk(i, sh.power || 'on')).length} items for ${sh.power === 'off' ? 'off-grid' : 'on-grid'} · packed by ${esc(packerName(listFor('camp', 'camping')?.packer || 'shaun'))}`}</div></div></button></div>` : ''}
+    ${!day && sh.kind === 'camping' ? `${powerSeg}<div class="box">${campRow}</div>` : ''}
+    ${day ? '<div class="lab" style="margin:4px 6px 0">People’s own lists <span>optional</span></div>' : ''}
     <div class="box">${PACK_WHO.map(w => { const l = listFor(w.key), on = sh.pick.includes(w.key), done = have.has(w.key); return `<button class="row" ${done ? 'disabled style="opacity:.5"' : `data-act="packpick" data-v="${w.key}"`}><span class="cb ${on || done ? 'on' : ''}">${I.tick}</span><div style="flex:1;text-align:left"><div class="rt">${esc(l?.name || w.name)}</div><div class="rs">${done ? 'Already on this trip' : `${(l?.items || STARTER_PACKS[w.key]).filter(i => whenOk(i, { intl: sh.intl, weather: sh.weather })).length} items · packed by ${esc(packerName(l?.packer || w.packer))}`}</div></div></button>`; }).join('')}</div>
-    <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dopackadd" ${sh.pick.length ? '' : 'disabled'}>${sh.pick.length ? `Add ${sh.pick.length} list${sh.pick.length === 1 ? '' : 's'}` : 'Tick who to add'}</button></div></div></div>`;
+    ${day ? '' : `<div class="lab" style="margin:4px 6px 0">Day trip gear <span>optional</span></div>${gearBox}`}
+    <div class="btns"><button class="btn alt" data-act="closesheet">Cancel</button><button class="btn terra" style="flex:2" data-act="dopackadd" ${sh.pick.length ? '' : 'disabled'}>${sh.pick.length ? `Add ${sh.pick.length} list${sh.pick.length === 1 ? '' : 's'}` : day ? 'Tick what to add' : 'Tick who to add'}</button></div></div></div>`;
   }
   if (sh.type === 'idea') {
     const e = hostObj(sh.h, sh.id); if (!e) return '';
@@ -2239,7 +2280,7 @@ document.addEventListener('click', async ev => {
     case 'cmonth': { const m = L.addMonths(S.cal.month + '-01', +el.dataset.n).slice(0, 7); S.cal.month = m; S.cal.sel = m === T().slice(0, 7) ? T() : m + '-01'; rerender(); break; }
     case 'ctoday': S.cal.month = T().slice(0, 7); S.cal.sel = T(); rerender(); break;
     case 'cview': S.cal.view = el.dataset.v; rerender(); break;
-    case 'evtype': syncEvForm(); S.edEv.type = el.dataset.v; if ((el.dataset.v === 'Holiday' || el.dataset.v === 'Leave') && !S.edEv.range) { S.edEv.range = true; S.edEv.away = true; } rerender(); break;
+    case 'evtype': syncEvForm(); S.edEv.type = el.dataset.v; if (isDayType(el.dataset.v)) { S.edEv.range = false; S.edEv.away = false; S.edEv.endDate = ''; } if ((el.dataset.v === 'Holiday' || el.dataset.v === 'Leave') && !S.edEv.range) { S.edEv.range = true; S.edEv.away = true; } rerender(); break;
     case 'evnewtype': { syncEvForm(); const n = (prompt('New event type (e.g. Video editing)') || '').trim().slice(0, 24); if (!n) break;
       if (!evTypes().includes(n)) await store.saveSettings({ eventTypes: [...evTypes(), n] }); S.edEv.type = n; rerender(); break; }
     case 'evrange': syncEvForm(); S.edEv.range = el.dataset.v === '1'; if (S.edEv.range && (!S.edEv.endDate || S.edEv.endDate < S.edEv.date)) S.edEv.endDate = S.edEv.date; rerender(); break;
@@ -2255,18 +2296,26 @@ document.addEventListener('click', async ev => {
     case 'gdelete': if (confirm('Delete this goal and its ideas?')) { await store.deleteDoc('goals', id); location.replace('#/trips'); S.tfilter = 'goals'; toast('Goal deleted', ''); } break;
     case 'packsetup': { if (S.packlists.length) break; for (const w of PACK_WHO) await store.saveDoc('packlists', null, { listKey: w.key, kind: 'travel', name: w.name, packer: w.packer, items: STARTER_PACKS[w.key] }); toast('Packing lists ready', 'Edit them any time'); break; }
     case 'packadd': { const e = findEv(id); if (!e) break; if (!S.packlists.length) { for (const w of PACK_WHO) await store.saveDoc('packlists', null, { listKey: w.key, kind: 'travel', name: w.name, packer: w.packer, items: STARTER_PACKS[w.key] }); }
-      const have = new Set(tripPacks(id).map(x => x.listKey)); S.sheet = { type: 'packadd', id, kind: 'travel', power: 'on', pick: [] }; rerender(); break; }
+      const have = new Set(tripPacks(id).map(x => x.listKey)); S.sheet = { type: 'packadd', id, kind: 'travel', power: 'on', pick: isDay(e) && !have.has('day') ? ['day'] : [] }; rerender(); break; }
+    case 'daysetup': await ensureDayList(); toast('Day trip list ready', 'Tap it to edit'); break;
+    case 'gearnew': { const n = (prompt('Name the new list (e.g. Beach day, Fishing)') || '').trim().slice(0, 40); if (!n) break;
+      const nid = await store.saveDoc('packlists', null, { listKey: 'gear-' + Math.random().toString(36).slice(2, 10), kind: 'gear', name: n, packer: S.me.key, items: [] });
+      location.hash = '#/plist/' + nid; toast('List added', 'Now add your items'); break; }
+    case 'gearren': { const l = findList(id); if (!l) break; const n = (prompt('Rename this list to:', l.name) || '').trim().slice(0, 40); if (!n || n === l.name) break; await store.saveDoc('packlists', id, { name: n }); toast('List renamed', n); break; }
+    case 'geardel': { const l = findList(id); if (!l || l.kind !== 'gear' || l.listKey === 'day' || !confirm(`Delete the saved list "${l.name}"? Trips already using it keep their copy.`)) break; await store.deleteDoc('packlists', id); S.tfilter = 'pack'; location.replace('#/trips'); toast('List deleted', l.name); break; }
     case 'packkind': S.sheet.kind = el.dataset.v; if (el.dataset.v === 'camping') { await ensureCampLists(); if (!tripPacks(S.sheet.id).some(x => x.listKey === 'camp') && !S.sheet.pick.includes('camp')) S.sheet.pick.push('camp'); } else S.sheet.pick = S.sheet.pick.filter(k => k !== 'camp'); rerender(); break;
     case 'packpower': S.sheet.power = el.dataset.v; rerender(); break;
     case 'packscope': S.sheet[el.dataset.f] = el.dataset.f === 'intl' ? !!el.dataset.v : el.dataset.v; rerender(); break;
     case 'campsetup': await ensureCampLists(); toast('Camping lists ready', 'From your old camp list'); break;
-    case 'packpick': { const k = el.dataset.v, s2 = new Set(S.sheet.pick); s2.has(k) ? s2.delete(k) : s2.add(k); S.sheet.pick = [...s2]; rerender(); break; }
+    case 'packpick': { if (el.dataset.v === 'camp') await ensureCampLists(); const k = el.dataset.v, s2 = new Set(S.sheet.pick); s2.has(k) ? s2.delete(k) : s2.add(k); S.sheet.pick = [...s2]; rerender(); break; }
     case 'dopackadd': { const sh = S.sheet, e = findEv(sh.id); if (!e || !sh.pick.length) break; S.sheet = null;
       const camp = sh.kind === 'camping', power = sh.power || 'on', scope = { intl: !!sh.intl, weather: sh.weather || 'any' };
       for (const k of sh.pick) {
         const base = { tripId: e.id, tripTitle: e.title, tripDate: e.date, tripEnd: tripEnd(e), where: e.trip?.where || '', listKey: k, kind: camp ? 'camping' : 'travel', ...(camp ? { power } : {}), scope, createdBy: S.me.key, createdAt: nowIso() };
+        if (k === 'day' || listFor(k, 'gear')) { if (k === 'day') await ensureDayList(); const l = listFor(k, 'gear');
+          await store.saveDoc('packs', null, { ...base, kind: 'gear', name: l?.name || DAY_LIST.name, packer: l?.packer || DAY_LIST.packer, items: clone(l?.items || DAY_STARTER).filter(i => whenOk(i, scope)).map(i => ({ ...i, done: false })) }); continue; }
         if (k === 'camp') { const l = listFor('camp', 'camping');
-          await store.saveDoc('packs', null, { ...base, name: 'Camping gear', packer: l?.packer || 'shaun', items: clone(l?.items || CAMP_STARTER.camp).filter(i => itemFits(i, scope, power)).map(({ power: _p, ...i }) => ({ ...i, done: false })) }); continue; }
+          await store.saveDoc('packs', null, { ...base, kind: 'camping', power, name: 'Camping gear', packer: l?.packer || 'shaun', items: clone(l?.items || CAMP_STARTER.camp).filter(i => itemFits(i, scope, power)).map(({ power: _p, ...i }) => ({ ...i, done: false })) }); continue; }
         const w = PACK_WHO.find(x => x.key === k), l = listFor(k), cl = camp ? listFor(k, 'camping') : null;
         const extra = cl ? clone(cl.items || []).filter(i => itemFits(i, scope, power)).map(({ power: _p, ...i }) => ({ ...i, src: 'camp' })) : [];
         await store.saveDoc('packs', null, { ...base, name: l?.name || w.name, packer: l?.packer || w.packer, items: [...clone(l?.items || STARTER_PACKS[k] || []).filter(i => whenOk(i, scope)), ...extra].map(i => ({ ...i, done: false })) }); }
@@ -2297,7 +2346,7 @@ document.addEventListener('click', async ev => {
     case 'pitemdel': { const col = el.dataset.k === 'pack' ? 'packs' : 'packlists', o = col === 'packs' ? findPack(id) : findList(id); if (!o) break; const items = clone(o.items || []); items.splice(+el.dataset.i, 1); await store.saveDoc(col, id, { items }); break; }
     case 'packreset': { const x = findPack(id); if (!x || !confirm('Untick everything on this list?')) break; await store.saveDoc('packs', id, { items: (x.items || []).map(i => ({ ...i, done: false })) }); break; }
     case 'packsave': { const x = findPack(id); if (!x) break;
-      if (!confirm(`Save these ${(x.items || []).length} items as ${x.name}'s list for future trips?`)) break;
+      if (!confirm(`Save these ${(x.items || []).length} items as ${x.kind === 'gear' || x.listKey === 'camp' ? `your saved ${x.name} list` : `${x.name}'s list`} for future trips?`)) break;
       const strip = ({ text, cat, qty, when }) => ({ text, cat, ...(qty ? { qty } : {}), ...(when ? { when } : {}) });
       // Items this trip left out (tags/power) stay on the saved list.
       const leftOut = (key, kind) => (listFor(key, kind)?.items || []).filter(i => !itemFits(i, x.scope || { intl: true, weather: 'any' }, kind === 'camping' ? x.power : null) && !(x.items || []).some(t => t.text === i.text));
@@ -2306,12 +2355,13 @@ document.addEventListener('click', async ev => {
       const keepOther = (key) => leftOut(key, 'camping');
       const tagged = list => list.map(i => { const old = (listFor(x.listKey === 'camp' ? 'camp' : x.listKey, 'camping')?.items || []).find(o => o.text === i.text); return { ...strip(i), ...(old?.power ? { power: old.power } : {}) }; });
       if (x.listKey === 'camp') await put('camp', 'camping', 'Camping gear', [...tagged(x.items || []), ...keepOther('camp')]);
+      else if (x.kind === 'gear') await put(x.listKey, 'gear', x.name, [...(x.items || []).map(strip), ...leftOut(x.listKey, 'gear')]);
       else {
         await put(x.listKey, 'travel', x.name, [...(x.items || []).filter(i => i.src !== 'camp').map(strip), ...leftOut(x.listKey, 'travel')]);
         if (x.kind === 'camping' && ((x.items || []).some(i => i.src === 'camp') || listFor(x.listKey, 'camping'))) await put(x.listKey, 'camping', (PEOPLE_ALL[x.listKey] || x.name) + ' · camp extras', [...tagged((x.items || []).filter(i => i.src === 'camp')), ...keepOther(x.listKey)]);
       }
       toast('Saved for next time', x.name); break; }
-    case 'packdel': { const x = findPack(id); if (!x || !confirm(`Remove ${x.name}'s list from this trip?`)) break; await store.deleteDoc('packs', id); history.back(); break; }
+    case 'packdel': { const x = findPack(id); if (!x || !confirm(x.kind === 'gear' || x.listKey === 'camp' ? `Remove the ${x.name} list from this trip?` : `Remove ${x.name}'s list from this trip?`)) break; await store.deleteDoc('packs', id); history.back(); break; }
     case 'tfilter': S.tfilter = el.dataset.f; rerender(); break;
     case 'ifilter': S.ifilter = el.dataset.f; rerender(); break;
     case 'ivote': case 'idone': { const h = el.dataset.h || 'trip', e = hostObj(h, id); if (!e) break; const ideas = clone(hostIdeas(h, e)), x = ideas[+el.dataset.i]; if (!x) break;
@@ -2493,8 +2543,8 @@ document.addEventListener('submit', async ev => {
     if (!id) nid = await store.saveDoc('events', null, { ...data, createdBy: S.me.key, createdAt: nowIso(), ...(fromGoal ? { goal: fromGoal.id, trip: { where: fromGoal.where || '', budget: Number(fromGoal.cost) || 0, ideas: clone(fromGoal.ideas || []), notes: fromGoal.notes || '' } } : {}) });
     if (fromGoal) await store.saveDoc('goals', fromGoal.id, { status: 'booked', tripId: nid });
     S.edEv = null;
-    if (data.type === 'Holiday' && id && S.tripinfo.some(x => x.id === id)) { const old = findEv(id); await syncKidItin({ ...(old || {}), ...data, id }); }
-    if (data.type === 'Holiday') { location.replace('#/trip/' + nid); toast(id ? 'Trip saved' : 'Trip added', `${title} · ${L.niceDate(data.date, T())}`); return; } if (S.cal) { S.cal.sel = data.date; S.cal.month = data.date.slice(0, 7); } else S.cal = { month: data.date.slice(0, 7), sel: data.date, view: 'month' };
+    if (isTrip(data) && id && S.tripinfo.some(x => x.id === id)) { const old = findEv(id); await syncKidItin({ ...(old || {}), ...data, id }); }
+    if (isTrip(data)) { location.replace('#/trip/' + nid); toast(id ? 'Trip saved' : 'Trip added', `${title} · ${L.niceDate(data.date, T())}`); return; } if (S.cal) { S.cal.sel = data.date; S.cal.month = data.date.slice(0, 7); } else S.cal = { month: data.date.slice(0, 7), sel: data.date, view: 'month' };
     location.replace('#/calendar'); toast(id ? 'Event saved' : 'Event added', `${title} · ${L.niceDate(data.date, T())}`);
   } else if (f.dataset.form === 'pitem') {
     const col = f.dataset.k === 'pack' ? 'packs' : 'packlists', o = col === 'packs' ? findPack(f.dataset.id) : findList(f.dataset.id);
